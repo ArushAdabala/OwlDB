@@ -1,22 +1,40 @@
 // This file is a skeleton for your project. You should replace this
 // comment with true documentation.
 
+// event package may make sense to have multiple files in one package
 package main
 
 import (
+	"flag"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/database"
+	//"./database"
 )
 
 func main() {
-	var server http.Server
-	var port int
-	var err error
+	handler := database.New()
 
-	// Your code goes here.
+	var portNum = flag.String("p", "3318", "help message for flag n")
+	//What to do with the schema and token flags?
+	flag.Parse()
+
+	server := http.Server{
+		Addr:    ":" + *portNum,
+		Handler: handler,
+	}
+
+	slog.Info("ToDo server listening on port" + *portNum)
+	err := server.ListenAndServe()
+	if err != nil && err != http.ErrServerClosed {
+		slog.Error("Server closed", "error", err)
+	} else {
+		slog.Info("Server closed", "error", err)
+	}
 
 	// The following code should go last and remain unchanged.
 	// Note that you must actually initialize 'server' and 'port'
@@ -34,7 +52,7 @@ func main() {
 	}()
 
 	// Start server
-	slog.Info("Listening", "port", port)
+	slog.Info("Listening", "port", portNum)
 	err = server.ListenAndServe()
 	if err != nil && err != http.ErrServerClosed {
 		slog.Error("Server closed", "error", err)
