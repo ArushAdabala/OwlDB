@@ -12,15 +12,17 @@ import (
 
 type owlDB struct {
 	mu    sync.Mutex
-	owlDB []database
+	owlDB map[string]database
 }
 
 // do we like this?
-type database map[string][]*document.Document
+type database struct {
+	databases map[string]document.Document
+}
 
 func New() http.Handler {
 	owldb := owlDB{
-		owlDB: make([]database, 0),
+		owlDB: make(map[string]database, 0),
 	}
 
 	slog.Info("server made")
@@ -50,11 +52,14 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("createDatabase", "name", name)
 
-	db := database{name: make([]*document.Document, 0)}
-	odb.owlDB = append(odb.owlDB, db)
+	db := database{
+		databases: make(map[string]document.Document, 0),
+	}
+
+	odb.owlDB[name] = db
 
 	// Return ToDo to the client
-	jsonPath, err := json.Marshal(path)
+	jsonPath, err := json.Marshal(map[string]string{"uri": r.URL.Path})
 
 	if err != nil {
 		// This should never happen
