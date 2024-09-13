@@ -1,6 +1,7 @@
 // This file is a skeleton for your project. You should replace this
 // comment with true documentation.
 
+// event package may make sense to have multiple files in one package
 package main
 
 import (
@@ -11,11 +12,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databases"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/database"
 )
 
 func main() {
-	handler := databases.New()
+	handler := database.New()
 
 	var portNum = flag.String("p", "3318", "help message for flag n")
 	//What to do with the schema and token flags?
@@ -26,7 +27,7 @@ func main() {
 		Handler: handler,
 	}
 
-	slog.Info("ToDo server listening on port" + *portNum)
+	slog.Info("ToDo server listening on port " + *portNum)
 	err := server.ListenAndServe()
 	if err != nil && err != http.ErrServerClosed {
 		slog.Error("Server closed", "error", err)
