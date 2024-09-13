@@ -24,21 +24,6 @@ type metadata struct {
 
 type collection map[string]Document
 
-func New() http.Handler {
-	doc := Document{
-		content:     make([]byte, 0),
-		Collections: make(map[string]collection),
-	}
-
-	slog.Info("server made")
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{database}/{document}", doc.getDocument)
-	mux.HandleFunc("PUT /{database}/{document}", doc.putDocument)
-
-	return mux
-}
-
 func (doc *Document) getDocument(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")

@@ -29,7 +29,7 @@ func New() http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /v1/{database}", owldb.addDatabase)
-	//mux.HandleFunc("PUT /(.*)", owldb.addDatabase)
+	mux.HandleFunc("OPTIONS /v1/{database}", owldb.options)
 
 	return mux
 }
@@ -70,4 +70,13 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusCreated)
 	w.Write(jsonPath)
+}
+
+// options handles the OPTIONS request for the /todos resource
+func (odb *owlDB) options(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Allow", "GET, PUT")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	w.WriteHeader(http.StatusOK)
 }
