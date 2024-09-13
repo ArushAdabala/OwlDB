@@ -13,7 +13,6 @@ import (
 	"syscall"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/database"
-	//"./database"
 )
 
 func main() {
@@ -28,7 +27,7 @@ func main() {
 		Handler: handler,
 	}
 
-	slog.Info("ToDo server listening on port" + *portNum)
+	slog.Info("ToDo server listening on port " + *portNum)
 	err := server.ListenAndServe()
 	if err != nil && err != http.ErrServerClosed {
 		slog.Error("Server closed", "error", err)

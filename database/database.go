@@ -7,17 +7,20 @@ import (
 	"strings"
 	"sync"
 
-	"../document"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 )
 
 type owlDB struct {
 	mu    sync.Mutex
-	owlDB map[string][]*document.Document
+	owlDB []database
 }
+
+// do we like this?
+type database map[string][]*document.Document
 
 func New() http.Handler {
 	owldb := owlDB{
-		owlDB: make(map[string][]*document.Document),
+		owlDB: make([]database, 0),
 	}
 
 	slog.Info("server made")
@@ -25,8 +28,6 @@ func New() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /v1/{database}", owldb.addDatabase)
 	//mux.HandleFunc("PUT /(.*)", owldb.addDatabase)
-	//mux.HandleFunc("GET /(.*)/(.*)", owldb.getDocument)
-	//mux.HandleFunc("PUT /(.*)/(.*)", owldb.addDocument)
 
 	return mux
 }
@@ -49,7 +50,8 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("createDatabase", "name", name)
 
-	odb.owlDB[name] = make([]*document.Document, 0)
+	db := database{name: make([]*document.Document, 0)}
+	odb.owlDB = append(odb.owlDB, db)
 
 	// Return ToDo to the client
 	jsonPath, err := json.Marshal(path)
@@ -64,5 +66,3 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 	w.Write(jsonPath)
 }
-
-// func (db *database) Upsert[K cmp.Ordered, V any](key K, check UpdateCheck[K, V]) (updated bool, err error)
