@@ -22,7 +22,9 @@ type metadata struct {
 	lastModifiedAt int
 }
 
-type collection map[string]Document
+type collection struct {
+	documents map[string]Document
+}
 
 func (doc *Document) getDocument(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")

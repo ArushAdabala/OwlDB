@@ -2,6 +2,7 @@ package database
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -17,7 +18,7 @@ type owlDB struct {
 
 // do we like this?
 type database struct {
-	databases map[string]document.Document
+	documents map[string]document.Document
 }
 
 func New() http.Handler {
@@ -53,23 +54,36 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 	slog.Info("createDatabase", "name", name)
 
 	db := database{
-		databases: make(map[string]document.Document, 0),
+		documents: make(map[string]document.Document, 0),
 	}
 
-	odb.owlDB[name] = db
+	if _, ok := odb.owlDB[name]; !ok {
+		odb.owlDB[name] = db
+		// Return path to the client
+		jsonPath, err := json.Marshal(map[string]string{"uri": r.URL.Path})
+		if err != nil {
+			// This should never happen
+			slog.Error("retrieveToDo: error marshaling Database", "Name", name, "error", err)
+			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+			return
+		}
 
-	// Return ToDo to the client
-	jsonPath, err := json.Marshal(map[string]string{"uri": r.URL.Path})
+		w.WriteHeader(http.StatusCreated)
+		w.Write(jsonPath)
+	} else {
+		uncoded := fmt.Sprintf("unable to create database %s: exists", name)
+		errString, err := json.Marshal(uncoded)
+		if err != nil {
+			// This should never happen
+			slog.Error("retrieveToDo: error marshaling Database", "Name", name, "error", err)
+			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+			return
+		}
 
-	if err != nil {
-		// This should never happen
-		slog.Error("retrieveToDo: error marshaling Database", "Name", name, "error", err)
-		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-		return
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write(errString)
 	}
 
-	w.WriteHeader(http.StatusCreated)
-	w.Write(jsonPath)
 }
 
 // options handles the OPTIONS request for the /todos resource
