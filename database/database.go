@@ -14,23 +14,23 @@ import (
 
 type owlDB struct {
 	mu    sync.Mutex
-	owlDB map[string]database
+	owlDB map[string]*database
 }
 
 // do we like this?
 type database struct {
 	mu        sync.Mutex
-	databases map[string]document.Document
+	databases map[string]*document.Document
 }
 
 func New() http.Handler {
 	owldb := owlDB{
-		owlDB: make(map[string]database, 0),
+		owlDB: make(map[string]*database, 0),
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT /v1/{database}", owldb.addDatabase)
-	mux.HandleFunc("GET /v1/{database}", owldb.getDatabase)
+	mux.HandleFunc("GET /v1/{database}/", owldb.getDatabase)
 	mux.HandleFunc("OPTIONS /v1/{database}", owldb.options)
 	mux.HandleFunc("PUT /v1/{database}/{document}", owldb.addDocument)
 	mux.HandleFunc("GET /v1/{database}/{document}", owldb.getDocument)
@@ -40,6 +40,7 @@ func New() http.Handler {
 }
 
 func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
+	//add docstring
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
@@ -55,10 +56,13 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
 
-	slog.Info("createDatabase", "name", name)
+	_, ok := odb.owlDB[name]
+	if ok {
+		http.Error(w, `"Document Already Exists"`, http.StatusBadRequest)
+	}
 
-	odb.owlDB[name] = database{
-		databases: make(map[string]document.Document, 0),
+	odb.owlDB[name] = &database{
+		databases: make(map[string]*document.Document, 0),
 	}
 
 	jsonPath, err := json.Marshal(map[string]string{"uri": r.URL.Path})
@@ -87,10 +91,18 @@ func (odb *owlDB) addDocument(w http.ResponseWriter, r *http.Request) {
 	dbName := path[2]
 	docName := path[3]
 
-	odb.mu.Lock()
-	defer odb.mu.Unlock()
+	odb.owlDB[dbName].mu.Lock()
+	defer odb.owlDB[dbName].mu.Unlock()
 
-	slog.Info("createDatabase", "name", docName)
+	_, dbok := odb.owlDB[docName].databases[docName]
+	if !dbok {
+		http.Error(w, `"Document Already Exists"`, http.StatusBadRequest)
+	}
+
+	_, docok := odb.owlDB[docName].databases[docName]
+	if docok {
+		http.Error(w, `"Document Already Exists"`, http.StatusBadRequest)
+	}
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -104,17 +116,15 @@ func (odb *owlDB) addDocument(w http.ResponseWriter, r *http.Request) {
 		LastModifiedAt: 5,
 	}
 
-	odb.owlDB[dbName].databases[docName] = document.Document{
+	odb.owlDB[dbName].databases[docName] = &document.Document{
 		Content:     body,
 		Collections: make(map[string]document.Collection),
 		Metadata:    md,
 	}
 
-	// Return ToDo to the client
 	jsonPath, err := json.Marshal(map[string]string{"uri": r.URL.Path})
 
 	if err != nil {
-		// This should never happen
 		slog.Error("retrieveToDo: error marshaling Document", "Name", docName, "error", err)
 		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return
@@ -138,8 +148,8 @@ func (odb *owlDB) getDocument(w http.ResponseWriter, r *http.Request) {
 	dbName := path[2]
 	docName := path[3]
 
-	odb.mu.Lock()
-	defer odb.mu.Unlock()
+	odb.owlDB[dbName].databases[docName].Mu.Lock()
+	defer odb.owlDB[dbName].databases[docName].Mu.Unlock()
 
 	var jsonVal jsondata.JSONValue
 	err := json.Unmarshal(odb.owlDB[dbName].databases[docName].Content, &jsonVal)
@@ -170,7 +180,7 @@ func (odb *owlDB) getDatabase(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
 	path := strings.Split(r.URL.Path, "/")
-	if len(path) != 3 {
+	if len(path) != 4 {
 		slog.Error("addDatabase: invalid path", "path", path)
 		http.Error(w, `"invalid Database Name"`, http.StatusBadRequest)
 		return
@@ -178,18 +188,24 @@ func (odb *owlDB) getDatabase(w http.ResponseWriter, r *http.Request) {
 
 	name := path[2]
 
-	odb.mu.Lock()
-	defer odb.mu.Unlock()
+	odb.owlDB[name].mu.Lock()
+	defer odb.owlDB[name].mu.Unlock()
 
 	slog.Info("getDatabase", "name", name)
 
-	// Return ToDo to the client
 	docList := make([]map[string]any, 0)
 	for docName, document := range odb.owlDB[name].databases {
 		currDoc := make(map[string]any)
 		currDoc["path"] = "/" + docName
-		currDoc["doc"] = document.Content
-		currDoc["metadata"] = document.Metadata
+
+		var jsonVal jsondata.JSONValue
+		err := json.Unmarshal(odb.owlDB[name].databases[docName].Content, &jsonVal)
+		if err != nil {
+			http.Error(w, "unable to read content", http.StatusBadRequest)
+		}
+
+		currDoc["doc"] = jsonVal
+		currDoc["meta"] = document.Metadata
 		docList = append(docList, currDoc)
 	}
 	jsonDoc, err := json.Marshal(docList)
