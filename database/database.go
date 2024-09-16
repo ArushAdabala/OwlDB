@@ -3,7 +3,6 @@ package database
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -15,32 +14,36 @@ import (
 
 type owlDB struct {
 	mu    sync.Mutex
-	owlDB map[string]*database
+	owlDB map[string]*Database
 }
 
 // do we like this?
-type database struct {
+type Database struct {
 	mu        sync.Mutex
-	documents map[string]*document.Document
+	Documents map[string]*document.Document
 }
 
-func New() http.Handler {
-	owldb := owlDB{
-		owlDB: make(map[string]*database, 0),
-	}
+// func New() http.Handler {
+// 	owldb := owlDB{
+// 		owlDB: make(map[string]*Database, 0),
+// 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("PUT /v1/{database}", owldb.addDatabase)
-	mux.HandleFunc("GET /v1/{database}/", owldb.getDatabase)
-	mux.HandleFunc("OPTIONS /v1/{database}", owldb.options)
-	mux.HandleFunc("PUT /v1/{database}/{document}", owldb.addDocument)
-	mux.HandleFunc("GET /v1/{database}/{document}", owldb.getDocument)
-	mux.HandleFunc("OPTIONS /v1/{database}/{document}", owldb.optionsDoc)
+// 	db := Database{
+// 		Documents: make(map[string]*document.Document, 0),
+// 	}
 
-	return mux
-}
+// 	mux := http.NewServeMux()
+// 	mux.HandleFunc("PUT /v1/{database}", db.Add)
+// 	mux.HandleFunc("GET /v1/{database}/", db.Get)
+// 	mux.HandleFunc("OPTIONS /v1/{database}", owldb.options)
+// 	mux.HandleFunc("PUT /v1/{database}/{document}", owldb.addDocument)
+// 	mux.HandleFunc("GET /v1/{database}/{document}", owldb.getDocument)
+// 	mux.HandleFunc("OPTIONS /v1/{database}/{document}", owldb.optionsDoc)
 
-func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
+// 	return mux
+// }
+
+func (odb *owlDB) Add(w http.ResponseWriter, r *http.Request) {
 	//add docstring
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
@@ -59,12 +62,12 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("createDatabase", "name", name)
 
-	db := database{
-		documents: make(map[string]*document.Document, 0),
+	db := &Database{
+		Documents: make(map[string]*document.Document, 0),
 	}
 
 	if _, ok := odb.owlDB[name]; !ok {
-		odb.owlDB[name] = &db
+		odb.owlDB[name] = db
 		// Return path to the client
 		jsonPath, err := json.Marshal(map[string]string{"uri": r.URL.Path})
 		if err != nil {
@@ -91,105 +94,7 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (odb *owlDB) addDocument(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Content-Type", "application/json")
-
-	path := strings.Split(r.URL.Path, "/")
-	if len(path) != 4 {
-		slog.Error("addDatabase: invalid path", "path", path)
-		http.Error(w, `"invalid Document Name"`, http.StatusBadRequest)
-		return
-	}
-
-	dbName := path[2]
-	docName := path[3]
-
-	odb.owlDB[dbName].mu.Lock()
-	defer odb.owlDB[dbName].mu.Unlock()
-
-	_, dbok := odb.owlDB[docName].documents[docName]
-	if !dbok {
-		http.Error(w, `"Document Already Exists"`, http.StatusBadRequest)
-	}
-
-	_, docok := odb.owlDB[docName].documents[docName]
-	if docok {
-		http.Error(w, `"Document Already Exists"`, http.StatusBadRequest)
-	}
-
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "unable to read body", http.StatusBadRequest)
-	}
-
-	md := document.Metadata{
-		CreatedBy:      "",
-		CreatedAt:      5,
-		LastModifiedBy: "",
-		LastModifiedAt: 5,
-	}
-
-	odb.owlDB[dbName].documents[docName] = &document.Document{
-		Content:     body,
-		Collections: make(map[string]document.Collection),
-		Metadata:    md,
-	}
-
-	jsonPath, err := json.Marshal(map[string]string{"uri": r.URL.Path})
-
-	if err != nil {
-		slog.Error("retrieveToDo: error marshaling Document", "Name", docName, "error", err)
-		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-		return
-	}
-
-	w.WriteHeader(http.StatusCreated)
-	w.Write(jsonPath)
-}
-
-func (odb *owlDB) getDocument(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Content-Type", "application/json")
-
-	path := strings.Split(r.URL.Path, "/")
-	if len(path) != 4 {
-		slog.Error("addDatabase: invalid path", "path", path)
-		http.Error(w, `"invalid Document Name"`, http.StatusBadRequest)
-		return
-	}
-
-	dbName := path[2]
-	docName := path[3]
-
-	odb.owlDB[dbName].documents[docName].Mu.Lock()
-	defer odb.owlDB[dbName].documents[docName].Mu.Unlock()
-
-	var jsonVal jsondata.JSONValue
-	err := json.Unmarshal(odb.owlDB[dbName].documents[docName].Content, &jsonVal)
-	if err != nil {
-		http.Error(w, "unable to read content", http.StatusBadRequest)
-	}
-
-	newDoc := map[string]any{
-		"path":     r.URL.Path,
-		"doc":      jsonVal,
-		"metadata": odb.owlDB[dbName].documents[docName].Metadata,
-	}
-
-	jsonDoc, err := json.Marshal(newDoc)
-	if err != nil {
-		// This should never happen
-		slog.Error("retrieveToDo: error marshaling Document", "Name", docName, "error", err)
-		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-		return
-	}
-
-	w.WriteHeader(http.StatusCreated)
-	w.Write(jsonDoc)
-}
-
-func (odb *owlDB) getDatabase(w http.ResponseWriter, r *http.Request) {
+func (odb *owlDB) Get(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 
@@ -208,12 +113,12 @@ func (odb *owlDB) getDatabase(w http.ResponseWriter, r *http.Request) {
 	slog.Info("getDatabase", "name", name)
 
 	docList := make([]map[string]any, 0)
-	for docName, document := range odb.owlDB[name].documents {
+	for docName, document := range odb.owlDB[name].Documents {
 		currDoc := make(map[string]any)
 		currDoc["path"] = "/" + docName
 
 		var jsonVal jsondata.JSONValue
-		err := json.Unmarshal(odb.owlDB[name].documents[docName].Content, &jsonVal)
+		err := json.Unmarshal(odb.owlDB[name].Documents[docName].Content, &jsonVal)
 		if err != nil {
 			http.Error(w, "unable to read content", http.StatusBadRequest)
 		}
@@ -236,15 +141,7 @@ func (odb *owlDB) getDatabase(w http.ResponseWriter, r *http.Request) {
 }
 
 // options handles the OPTIONS request for the /todos resource
-func (odb *owlDB) options(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Allow", "GET, PUT")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-	w.WriteHeader(http.StatusOK)
-}
-
-func (odb *owlDB) optionsDoc(w http.ResponseWriter, r *http.Request) {
+func (odb *owlDB) Options(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Allow", "GET, PUT")
 	w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
