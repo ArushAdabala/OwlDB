@@ -16,6 +16,7 @@ import (
 )
 
 func main() {
+	// makes sense to have one handler; maybe use interface to pass to appropriate structure (database, document, collection)
 	handler := database.New()
 
 	var portNum = flag.String("p", "3318", "help message for flag n")
