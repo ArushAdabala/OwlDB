@@ -56,11 +56,6 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
 
-	_, ok := odb.owlDB[name]
-	if ok {
-		http.Error(w, `"Document Already Exists"`, http.StatusBadRequest)
-	}
-
 	odb.owlDB[name] = &database{
 		databases: make(map[string]*document.Document, 0),
 	}
@@ -93,16 +88,6 @@ func (odb *owlDB) addDocument(w http.ResponseWriter, r *http.Request) {
 
 	odb.owlDB[dbName].mu.Lock()
 	defer odb.owlDB[dbName].mu.Unlock()
-
-	_, dbok := odb.owlDB[docName].databases[docName]
-	if !dbok {
-		http.Error(w, `"Document Already Exists"`, http.StatusBadRequest)
-	}
-
-	_, docok := odb.owlDB[docName].databases[docName]
-	if docok {
-		http.Error(w, `"Document Already Exists"`, http.StatusBadRequest)
-	}
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
