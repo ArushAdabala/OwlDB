@@ -1,4 +1,4 @@
-package database
+package database_test
 
 import (
 	"encoding/json"
@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/https"
 	// "github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 )
 
@@ -14,7 +16,7 @@ type databaseResponse struct {
 }
 
 func TestDatabaseCreation(t *testing.T) {
-	handler := New()
+	handler := https.New()
 
 	// Create a new database
 	req := httptest.NewRequest("PUT", "/v1/group50", strings.NewReader(`test database`))
@@ -90,7 +92,7 @@ func TestDatabaseCreation(t *testing.T) {
 
 // Tests that trying to create a database which has already been created fails
 func TestDatabaseCreationFail(t *testing.T) {
-	handler := New()
+	handler := http.New()
 
 	// Create a new database
 	req := httptest.NewRequest("PUT", "/v1/group50", strings.NewReader(`test database`))

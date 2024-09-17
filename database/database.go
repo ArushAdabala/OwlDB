@@ -20,28 +20,15 @@ type owlDB struct {
 // do we like this?
 type Database struct {
 	mu        sync.Mutex
-	Documents map[string]*document.Document
+	documents map[string]*document.Document
 }
 
-// func New() http.Handler {
-// 	owldb := owlDB{
-// 		owlDB: make(map[string]*Database, 0),
-// 	}
-
-// 	db := Database{
-// 		Documents: make(map[string]*document.Document, 0),
-// 	}
-
-// 	mux := http.NewServeMux()
-// 	mux.HandleFunc("PUT /v1/{database}", db.Add)
-// 	mux.HandleFunc("GET /v1/{database}/", db.Get)
-// 	mux.HandleFunc("OPTIONS /v1/{database}", owldb.options)
-// 	mux.HandleFunc("PUT /v1/{database}/{document}", owldb.addDocument)
-// 	mux.HandleFunc("GET /v1/{database}/{document}", owldb.getDocument)
-// 	mux.HandleFunc("OPTIONS /v1/{database}/{document}", owldb.optionsDoc)
-
-// 	return mux
-// }
+func New() *Database {
+	db := &Database{
+		documents: make(map[string]*document.Document),
+	}
+	return db
+}
 
 func (odb *owlDB) Add(w http.ResponseWriter, r *http.Request) {
 	//add docstring
@@ -62,9 +49,7 @@ func (odb *owlDB) Add(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("createDatabase", "name", name)
 
-	db := &Database{
-		Documents: make(map[string]*document.Document, 0),
-	}
+	db := New()
 
 	if _, ok := odb.owlDB[name]; !ok {
 		odb.owlDB[name] = db
@@ -113,12 +98,12 @@ func (odb *owlDB) Get(w http.ResponseWriter, r *http.Request) {
 	slog.Info("getDatabase", "name", name)
 
 	docList := make([]map[string]any, 0)
-	for docName, document := range odb.owlDB[name].Documents {
+	for docName, document := range odb.owlDB[name].documents {
 		currDoc := make(map[string]any)
 		currDoc["path"] = "/" + docName
 
 		var jsonVal jsondata.JSONValue
-		err := json.Unmarshal(odb.owlDB[name].Documents[docName].Content, &jsonVal)
+		err := json.Unmarshal(odb.owlDB[name].documents[docName].Content, &jsonVal)
 		if err != nil {
 			http.Error(w, "unable to read content", http.StatusBadRequest)
 		}

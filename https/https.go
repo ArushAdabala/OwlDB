@@ -1,4 +1,4 @@
-package http
+package https
 
 import (
 	"net/http"
@@ -27,6 +27,24 @@ func (odb *OwlDB) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "OPTIONS":
 		odb.Options(w, r)
 	}
+}
+
+func (odb *OwlDB) Add(w http.ResponseWriter, r *http.Request) {
+	odb.Mu.Lock()
+	defer odb.Mu.Unlock()
+}
+
+func (odb *OwlDB) Get(w http.ResponseWriter, r *http.Request) {
+	odb.Mu.Lock()
+	defer odb.Mu.Unlock()
+}
+
+func (odb *OwlDB) Options(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Allow", "GET, PUT")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+	w.WriteHeader(http.StatusOK)
 }
 
 func New() http.Handler {

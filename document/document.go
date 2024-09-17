@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
+	//"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 )
 
 type Document struct {
@@ -50,8 +51,8 @@ func (doc *Document) Add(w http.ResponseWriter, r *http.Request) {
 	dbName := path[2]
 	docName := path[3]
 
-	odb.owlDB[dbName].mu.Lock()
-	defer odb.owlDB[dbName].mu.Unlock()
+	// odb.owlDB[dbName].mu.Lock()
+	// defer odb.owlDB[dbName].mu.Unlock()
 
 	_, dbok := odb.owlDB[docName].documents[docName]
 	if !dbok {

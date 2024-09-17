@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/http"
 )
 
 func main() {
 	// makes sense to have one handler; maybe use interface to pass to appropriate structure (database, document, collection)
-	handler := New()
+	handler := http.New()
 	var err error
 	var portNum = flag.String("p", "3318", "help message for flag n")
 	//What to do with the schema and token flags?
