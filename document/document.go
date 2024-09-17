@@ -13,14 +13,14 @@ import (
 )
 
 type Document struct {
-	Mu          sync.Mutex
+	mu          sync.Mutex
 	Content     []byte
 	Metadata    Metadata
 	Collections map[string]Collection
 }
 
 type StrippedDoc struct {
-	Mu          sync.Mutex
+	mu          sync.Mutex
 	Content     []byte
 	Collections map[string]Collection
 }
@@ -33,7 +33,7 @@ type Metadata struct {
 }
 
 type Collection struct {
-	Mu        sync.Mutex
+	mu        sync.Mutex
 	documents map[string]Document
 }
 
@@ -133,12 +133,4 @@ func (doc *Document) Get(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusCreated)
 	w.Write(jsonDoc)
-}
-
-func (doc *Document) Options(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Allow", "GET, PUT")
-	w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
-	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-	w.WriteHeader(http.StatusOK)
 }
