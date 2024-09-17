@@ -2,6 +2,7 @@ package database
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -20,7 +21,7 @@ type owlDB struct {
 // do we like this?
 type database struct {
 	mu        sync.Mutex
-	databases map[string]*document.Document
+	documents map[string]*document.Document
 }
 
 func New() http.Handler {
@@ -56,20 +57,39 @@ func (odb *owlDB) addDatabase(w http.ResponseWriter, r *http.Request) {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
 
-	odb.owlDB[name] = &database{
-		databases: make(map[string]*document.Document, 0),
+	slog.Info("createDatabase", "name", name)
+
+	db := database{
+		documents: make(map[string]*document.Document, 0),
 	}
 
-	jsonPath, err := json.Marshal(map[string]string{"uri": r.URL.Path})
+	if _, ok := odb.owlDB[name]; !ok {
+		odb.owlDB[name] = &db
+		// Return path to the client
+		jsonPath, err := json.Marshal(map[string]string{"uri": r.URL.Path})
+		if err != nil {
+			// This should never happen
+			slog.Error("retrieveToDo: error marshaling Database", "Name", name, "error", err)
+			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+			return
+		}
 
-	if err != nil {
-		slog.Error("retrieveToDo: error marshaling Database", "Name", name, "error", err)
-		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-		return
+		w.WriteHeader(http.StatusCreated)
+		w.Write(jsonPath)
+	} else {
+		uncoded := fmt.Sprintf("unable to create database %s: exists", name)
+		errString, err := json.Marshal(uncoded)
+		if err != nil {
+			// This should never happen
+			slog.Error("retrieveToDo: error marshaling Database", "Name", name, "error", err)
+			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write(errString)
 	}
 
-	w.WriteHeader(http.StatusCreated)
-	w.Write(jsonPath)
 }
 
 func (odb *owlDB) addDocument(w http.ResponseWriter, r *http.Request) {
@@ -101,7 +121,7 @@ func (odb *owlDB) addDocument(w http.ResponseWriter, r *http.Request) {
 		LastModifiedAt: 5,
 	}
 
-	odb.owlDB[dbName].databases[docName] = &document.Document{
+	odb.owlDB[dbName].documents[docName] = &document.Document{
 		Content:     body,
 		Collections: make(map[string]document.Collection),
 		Metadata:    md,
@@ -133,11 +153,11 @@ func (odb *owlDB) getDocument(w http.ResponseWriter, r *http.Request) {
 	dbName := path[2]
 	docName := path[3]
 
-	odb.owlDB[dbName].databases[docName].Mu.Lock()
-	defer odb.owlDB[dbName].databases[docName].Mu.Unlock()
+	odb.owlDB[dbName].documents[docName].Mu.Lock()
+	defer odb.owlDB[dbName].documents[docName].Mu.Unlock()
 
 	var jsonVal jsondata.JSONValue
-	err := json.Unmarshal(odb.owlDB[dbName].databases[docName].Content, &jsonVal)
+	err := json.Unmarshal(odb.owlDB[dbName].documents[docName].Content, &jsonVal)
 	if err != nil {
 		http.Error(w, "unable to read content", http.StatusBadRequest)
 	}
@@ -145,7 +165,7 @@ func (odb *owlDB) getDocument(w http.ResponseWriter, r *http.Request) {
 	newDoc := map[string]any{
 		"path":     r.URL.Path,
 		"doc":      jsonVal,
-		"metadata": odb.owlDB[dbName].databases[docName].Metadata,
+		"metadata": odb.owlDB[dbName].documents[docName].Metadata,
 	}
 
 	jsonDoc, err := json.Marshal(newDoc)
@@ -179,12 +199,12 @@ func (odb *owlDB) getDatabase(w http.ResponseWriter, r *http.Request) {
 	slog.Info("getDatabase", "name", name)
 
 	docList := make([]map[string]any, 0)
-	for docName, document := range odb.owlDB[name].databases {
+	for docName, document := range odb.owlDB[name].documents {
 		currDoc := make(map[string]any)
 		currDoc["path"] = "/" + docName
 
 		var jsonVal jsondata.JSONValue
-		err := json.Unmarshal(odb.owlDB[name].databases[docName].Content, &jsonVal)
+		err := json.Unmarshal(odb.owlDB[name].documents[docName].Content, &jsonVal)
 		if err != nil {
 			http.Error(w, "unable to read content", http.StatusBadRequest)
 		}
