@@ -1,7 +1,3 @@
-// This file is a skeleton for your project. You should replace this
-// comment with true documentation.
-
-// event package may make sense to have multiple files in one package
 package main
 
 import (
@@ -13,10 +9,17 @@ import (
 	"syscall"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/database"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/handler"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/owlDB"
 )
 
 func main() {
-	handler := database.New()
+	odbfactory := owlDB.NewFactory()
+	dbfactory := database.NewFactory()
+	docfactory := document.NewFactory()
+
+	handler := handler.New(odbfactory, dbfactory, docfactory)
 
 	var portNum = flag.String("p", "3318", "help message for flag n")
 	//What to do with the schema and token flags?

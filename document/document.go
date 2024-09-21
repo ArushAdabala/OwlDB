@@ -2,29 +2,30 @@ package document
 
 import (
 	"sync"
+
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 )
 
 type Document struct {
-	Mu          sync.Mutex
-	Content     []byte
-	Metadata    Metadata
-	Collections map[string]Collection
+	mu      sync.Mutex
+	content string
 }
 
-type StrippedDoc struct {
-	Mu          sync.Mutex
-	Content     []byte
-	Collections map[string]Collection
+func (doc Document) GetContent() string {
+	return doc.content
 }
 
-type Metadata struct {
-	CreatedBy      string
-	CreatedAt      int
-	LastModifiedBy string
-	LastModifiedAt int
+type docFactory struct {
 }
 
-type Collection struct {
-	Mu        sync.Mutex
-	documents map[string]Document
+func NewFactory() *docFactory {
+	odbf := &docFactory{}
+	return odbf
+}
+
+func (f docFactory) CreateDocument(content string) documentinterface.Document {
+	newDoc := Document{
+		content: content,
+	}
+	return newDoc
 }
