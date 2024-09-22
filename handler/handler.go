@@ -2,12 +2,14 @@ package handler
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
@@ -32,11 +34,21 @@ func New(odbfactory odbInterface.OwlDBFactory, dbfactory databaseinterface.Datab
 	return mux
 }
 
+type jsondocument struct {
+	path    string
+	content jsondata.JSONValue
+	meta    struct {
+		CreatedBy      string
+		CreatedAt      int
+		LastModifiedBy string
+		LastModifiedAt int
+	}
+}
+
 func (router Router) route(w http.ResponseWriter, r *http.Request) {
-	var jsondata []byte
+	var jsonMessage []byte
 	var err error
 	path := strings.Split(r.URL.Path, "/")
-	//print length of path
 
 	switch r.Method {
 	case http.MethodGet:
@@ -47,15 +59,32 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 		db = router.odb.GetDatabase(path[2])
 		if len(path) == 4 && path[3] == "" {
 			slog.Info("route: received request", "Method", r.Method, "URL", r.URL.Path)
-			docList := make([]string, 0)
+			docList := make([]map[string]any, 0)
 
 			documents := db.GetAllDocuments()
-			for doc, document := range documents {
-				content := document.GetContent()
-				slog.Info("retrieveToDo: retrieved document", "Name", doc, "Content", content)
-				docList = append(docList, content)
+			for docName, document := range documents {
+				var jsonVal jsondata.JSONValue
+				err := json.Unmarshal(document.GetContent(), &jsonVal)
+				if err != nil {
+					slog.Error("retrieveToDo: error unmarshaling Document", "Name", docName, "error", err)
+					http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+					return
+				}
+
+				jsonDoc := map[string]any{
+					"path":    r.URL.Path,
+					"content": jsonVal,
+					"meta": map[string]any{
+						"CreatedBy":      document.GetCreatedBy(),
+						"CreatedAt":      document.GetCreatedAt(),
+						"LastModifiedBy": document.GetLastModifiedBy(),
+						"LastModifiedAt": document.GetLastModifiedAt(),
+					},
+				}
+				docList = append(docList, jsonDoc)
 			}
-			jsondata, err = json.Marshal(docList)
+
+			jsonMessage, err = json.Marshal(docList)
 			if err != nil {
 				slog.Error("retrieveToDo: error marshaling Database", "Name", path[2], "error", err)
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
@@ -65,9 +94,26 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 		} else if len(path) == 4 && path[3] != "" {
 			document := db.GetDocument(path[3])
 
-			content := document.GetContent()
+			var jsonVal jsondata.JSONValue
+			err := json.Unmarshal(document.GetContent(), &jsonVal)
+			if err != nil {
+				slog.Error("retrieveToDo: error unmarshaling Document", "Name", path[3], "error", err)
+				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+				return
+			}
 
-			jsondata, err = json.Marshal(content)
+			jsonDoc := map[string]any{
+				"path":    r.URL.Path,
+				"content": jsonVal,
+				"meta": map[string]any{
+					"CreatedBy":      document.GetCreatedBy(),
+					"CreatedAt":      document.GetCreatedAt(),
+					"LastModifiedBy": document.GetLastModifiedBy(),
+					"LastModifiedAt": document.GetLastModifiedAt(),
+				},
+			}
+
+			jsonMessage, err = json.Marshal(jsonDoc)
 			if err != nil {
 				// This should never happen
 				slog.Error("retrieveToDo: error marshaling Document", "Name", path[3], "error", err)
@@ -87,19 +133,24 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 
 			db = router.dbfactory.CreateDatabase()
 			router.odb.AddDatabase(path[2], db)
-			jsondata, err = json.Marshal(map[string]string{"uri": r.URL.Path})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": r.URL.Path})
 			if err != nil {
 				slog.Error("retrieveToDo: error marshaling Database", "Name", path[2], "error", err)
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
 		} else if len(path) == 4 {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, "unable to read body", http.StatusBadRequest)
+			}
+
 			db = router.odb.GetDatabase(path[2])
 
-			doc := router.docfactory.CreateDocument("name")
+			doc := router.docfactory.CreateDocument(body)
 			db.AddDocument(path[3], doc)
 
-			jsondata, err = json.Marshal(map[string]string{"uri": r.URL.Path})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": r.URL.Path})
 			if err != nil {
 				slog.Error("retrieveToDo: error marshaling Database", "Name", path[3], "error", err)
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
@@ -119,6 +170,6 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusCreated)
-	w.Write(jsondata)
+	w.Write(jsonMessage)
 
 }
