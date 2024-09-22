@@ -1,7 +1,3 @@
-// This file is a skeleton for your project. You should replace this
-// comment with true documentation.
-
-// event package may make sense to have multiple files in one package
 package main
 
 import (
@@ -12,14 +8,20 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/requests"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/database"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/handler"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/owlDB"
 )
 
 // OH: what do we need for the flags for check-in? is what we have here correct (including commented out)?
 func main() {
-	// makes sense to have one handler; maybe use interface to pass to appropriate structure (database, document, collection)
-	handler := requests.New()
-	var err error
+	odbfactory := owlDB.NewFactory()
+	dbfactory := database.NewFactory()
+	docfactory := document.NewFactory()
+
+	handler := handler.New(odbfactory, dbfactory, docfactory)
+
 	var portNum = flag.String("p", "3318", "help message for flag n")
 	//What to do with the schema and token flags?
 	// for schema, default is ""; if user gives "", send an error
@@ -51,7 +53,7 @@ func main() {
 
 	// Start server
 	slog.Info("Listening", "port", portNum)
-	err = server.ListenAndServe()
+	err := server.ListenAndServe()
 	if err != nil && err != http.ErrServerClosed {
 		slog.Error("Server closed", "error", err)
 	} else {
