@@ -5,7 +5,6 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
 type OwlDB struct {
@@ -23,16 +22,16 @@ func (odb OwlDB) GetDatabase(name string) databaseinterface.Database {
 	return odb.dbs[name]
 }
 
-func (odb OwlDB) Upsert(name string, check skiplist.UpdateCheck[string, databaseinterface.Database]) (updated bool, err error) {
-	exists := odb.GetDatabase(name) != nil
-	newVal, err := check(name, odb.GetDatabase(name), exists)
-	if err != nil {
-		return false, err
-	}
+// func (odb OwlDB) Upsert(name string, check skiplist.UpdateCheck[string, databaseinterface.Database]) (updated bool, err error) {
+// 	exists := odb.GetDatabase(name) != nil
+// 	newVal, err := check(name, odb.GetDatabase(name), exists)
+// 	if err != nil {
+// 		return false, err
+// 	}
 
-	odb.AddDatabase(name, newVal)
-	return true, nil
-}
+// 	odb.AddDatabase(name, newVal)
+// 	return true, nil
+// }
 
 type odbFactory struct {
 }

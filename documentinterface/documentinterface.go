@@ -1,9 +1,13 @@
 package documentinterface
 
 type Document interface {
-	GetContent() string
+	GetContent() []byte
+	GetCreatedBy() string
+	GetCreatedAt() int
+	GetLastModifiedBy() string
+	GetLastModifiedAt() int
 }
 
 type DocumentFactory interface {
-	CreateDocument(content string) Document
+	CreateDocument(content []byte) Document
 }

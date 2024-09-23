@@ -22,14 +22,21 @@ func main() {
 
 	handler := handler.New(odbfactory, dbfactory, docfactory)
 
-	var portNum = flag.String("p", "3318", "help message for flag n")
+	var portNum = flag.String("p", "3318", "Port number flag")
 	//What to do with the schema and token flags?
 	// for schema, default is ""; if user gives "", send an error
 	var schemaFlag = flag.String("s", "", "JSON schema flag")
 	if *schemaFlag == "" {
-		slog.Error("bad schema")
+		slog.Info("no schema")
+	}
+	// default should be Bearer token given by using Swagger to execute a POST to /auth
+	var tokenFlag = flag.String("t", "", "Bearer token flag")
+	if *tokenFlag == "" {
+		slog.Info("no token")
 	}
 	flag.Parse()
+
+	slog.Info("we are gonna show you the reg path2")
 
 	server := http.Server{
 		Addr:    ":" + *portNum,
