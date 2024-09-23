@@ -17,6 +17,10 @@ func (db Database) AddDocument(name string, doc documentinterface.Document) {
 }
 
 func (db Database) GetDocument(name string) documentinterface.Document {
+	_, ok := db.docs[name]
+	if !ok {
+		return nil
+	}
 	return db.docs[name]
 }
 
@@ -38,3 +42,20 @@ func (f dbFactory) CreateDatabase() databaseinterface.Database {
 	}
 	return newodb
 }
+
+// UpdateCheck receives the name of the database you are trying to upsert, the current value associated
+// (if any), and a boolean flag indicating whether a value exists that is associated with that key.
+// If "exists" is false, then the current value would just be the zero value of type V.
+// Right before doing the actual update or insert, the Upsert method should lock the node for the
+// given key (if one was found) and then call the check function.
+// The check function can either just return the desired value, no matter what,
+// or can make a conditional decision on whether to return a value at all,
+// or it can modify the current document.
+// func (f dbFactory) UpdateCheck(name string, currValue databaseinterface.Database, exists bool) (newVal databaseinterface.Database, err error) {
+// 	if !exists {
+// 		newValue := f.CreateDatabase()
+// 		return newValue, nil
+// 	} else {
+// 		return currValue, http.status
+// 	}
+// }

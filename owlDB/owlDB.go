@@ -22,6 +22,17 @@ func (odb OwlDB) GetDatabase(name string) databaseinterface.Database {
 	return odb.dbs[name]
 }
 
+// func (odb OwlDB) Upsert(name string, check skiplist.UpdateCheck[string, databaseinterface.Database]) (updated bool, err error) {
+// 	exists := odb.GetDatabase(name) != nil
+// 	newVal, err := check(name, odb.GetDatabase(name), exists)
+// 	if err != nil {
+// 		return false, err
+// 	}
+
+// 	odb.AddDatabase(name, newVal)
+// 	return true, nil
+// }
+
 type odbFactory struct {
 }
 

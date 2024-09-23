@@ -10,8 +10,8 @@ import (
 type Document struct {
 	mu             sync.Mutex
 	content        []byte
-	CreatedBy      string
-	CreatedAt      int
+	CreatedBy      string // can this be private?
+	CreatedAt      int    // can this be private?
 	LastModifiedBy string
 	LastModifiedAt int
 }
