@@ -12,32 +12,38 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
+// Holds the OwlDB instance factories to create database and document.
 type Router struct {
 	odb        odbInterface.OwlDB
 	dbfactory  databaseinterface.DatabaseFactory
 	docfactory documentinterface.DocumentFactory
 }
 
+// Initializes a new Router with input factories and returns a HTTP handler.
 func New(odbfactory odbInterface.OwlDBFactory, dbfactory databaseinterface.DatabaseFactory, docfactory documentinterface.DocumentFactory) http.Handler {
 	odb := odbfactory.CreateOwlDB()
 
+	// Initialize Router with the OwlDB instance and factories.
 	router := Router{
 		odb:        odb,
 		dbfactory:  dbfactory,
 		docfactory: docfactory,
 	}
 
+	// Create a ServeMux to handle HTTP requests.
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/", router.route)
 
 	return mux
 }
 
+// Handle HTTP requests based on method and path length.
 func (router Router) route(w http.ResponseWriter, r *http.Request) {
-	var jsonMessage []byte
-	var status int
+	var jsonMessage []byte // JSON data response.
+	var status int         // HTTP status code.
 	var err error
-	path := strings.Split(r.URL.Path, "/") // We need to always return the original passed path
+	path := strings.Split(r.URL.Path, "/") // Always return the original passed path.
+	// Check for invalid paths with double slashes,
 	if strings.Contains(r.URL.EscapedPath(), "//") && !strings.Contains(r.URL.Path, "///") {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
@@ -47,6 +53,7 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 	} else {
 		switch r.Method {
 		case http.MethodGet:
+			// Handle GET requests.
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			w.Header().Set("Content-Type", "application/json")
 
@@ -56,14 +63,16 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, `"not found"`, http.StatusNotFound)
 				return
 			} else {
-				if len(path) == 4 && path[3] == "" { // Checking that GET database request has trailing slash
-					jsonMessage, err = json.Marshal(db.GetAllDocuments(w))
+				// Check if the request is for all documents in the database.
+				if len(path) == 4 && path[3] == "" { // Check that GET database request has trailing slash.
+					jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) //Get all documents from the database.
 					if err != nil {
 						http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 						return
 					}
 					status = http.StatusOK
-				} else if len(path) == 4 && path[3] != "" { // Checks that GET document does not have a trailing slash
+					// Get one document from the database.
+				} else if len(path) == 4 && path[3] != "" { // Check that GET document does not have a trailing slash.
 					document := db.GetDocument(w, path[3])
 					if document == nil {
 						msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, path[3])
@@ -77,24 +86,27 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 						}
 						status = http.StatusOK
 					}
-				} else { // This will have more conditionals when we add collection GETs
+				} else {
 					http.Error(w, `"bad resource path"`, http.StatusBadRequest)
 					status = http.StatusBadRequest
 				}
 			}
 		case http.MethodPut:
+			// Handle PUT requests.
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			w.Header().Set("Content-Type", "application/json")
 
 			var db databaseinterface.Database
 
-			if len(path) == 3 { // calling PUT on a database
+			// Check if the request is to put a new database.
+			if len(path) == 3 {
 				name := path[2]
 				if router.odb.GetDatabase(name) != nil {
 					msg := fmt.Sprintf(`"unable to create database %s: exists"`, name)
 					http.Error(w, msg, http.StatusBadRequest)
 					return
 				} else {
+					// Create a new database and add it to OwlDB.
 					db = router.dbfactory.CreateDatabase()
 					router.odb.AddDatabase(name, db)
 
@@ -106,7 +118,9 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 
 					status = http.StatusCreated
 				}
-			} else if len(path) == 4 { // calling PUT on a document
+			} else if len(path) == 4 {
+				// Handle creating a new document.
+				// Read the request body.
 				body, err := io.ReadAll(r.Body)
 				if err != nil {
 					http.Error(w, "unable to read body", http.StatusBadRequest)
@@ -123,6 +137,7 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 
+				// Get the database, create a new document, and add the document to the database.
 				db = router.odb.GetDatabase(path[2])
 				if db == nil {
 					http.Error(w, `"not found"`, http.StatusNotFound)
@@ -135,6 +150,7 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 					doc := router.docfactory.CreateDocument(body)
 					db.AddDocument(path[3], doc)
 
+					// Marshal the document's path.
 					jsonMessage, err = json.Marshal(map[string]string{"uri": r.URL.Path})
 					if err != nil {
 						http.Error(w, `"internal server error"`, http.StatusInternalServerError)
@@ -146,11 +162,12 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 						status = http.StatusCreated
 					}
 				}
-			} else if len(path) >= 4 && path[len(path)-1] == "" { // Extra slashes past an attempted document request
+			} else if len(path) >= 4 && path[len(path)-1] == "" { // Extra slashes past an attempted document request.
 				http.Error(w, "\"unable to create collection: bad resource path\"", http.StatusBadRequest)
 				status = http.StatusBadRequest
 			}
 		case http.MethodOptions:
+			// Handle OPTIONS requests. Allowable origins, methods, and handlers.
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			w.Header().Set("Allow", "GET, PUT")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
@@ -160,6 +177,8 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}
+
+	// Send a Created status response and the JSON data response.
 	w.WriteHeader(status)
 	w.Write(jsonMessage)
 

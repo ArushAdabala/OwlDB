@@ -7,11 +7,13 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
+// OwlDB structure containing a map of databases.
 type OwlDB struct {
 	mu  sync.Mutex
 	dbs map[string]databaseinterface.Database
 }
 
+// Adds a new database to OwlDB.
 func (odb OwlDB) AddDatabase(name string, db databaseinterface.Database) {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
@@ -19,6 +21,7 @@ func (odb OwlDB) AddDatabase(name string, db databaseinterface.Database) {
 	odb.dbs[name] = db
 }
 
+// Gets a database from OwlDB.
 func (odb OwlDB) GetDatabase(name string) databaseinterface.Database {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
@@ -26,25 +29,17 @@ func (odb OwlDB) GetDatabase(name string) databaseinterface.Database {
 	return odb.dbs[name]
 }
 
-// func (odb OwlDB) Upsert(name string, check skiplist.UpdateCheck[string, databaseinterface.Database]) (updated bool, err error) {
-// 	exists := odb.GetDatabase(name) != nil
-// 	newVal, err := check(name, odb.GetDatabase(name), exists)
-// 	if err != nil {
-// 		return false, err
-// 	}
-
-// 	odb.AddDatabase(name, newVal)
-// 	return true, nil
-// }
-
+// Factory for making OwlDB instances.
 type odbFactory struct {
 }
 
+// Creates and returns a new instance of odbFactory.
 func NewFactory() *odbFactory {
 	odbf := &odbFactory{}
 	return odbf
 }
 
+// Creates and returns a new OwlDB instance.
 func (f odbFactory) CreateOwlDB() odbInterface.OwlDB {
 	newodb := OwlDB{
 		dbs: make(map[string]databaseinterface.Database),

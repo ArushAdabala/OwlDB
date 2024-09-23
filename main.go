@@ -14,7 +14,6 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/owlDB"
 )
 
-// OH: what do we need for the flags for check-in? is what we have here correct (including commented out)?
 func main() {
 	odbfactory := owlDB.NewFactory()
 	dbfactory := database.NewFactory()
@@ -23,13 +22,10 @@ func main() {
 	handler := handler.New(odbfactory, dbfactory, docfactory)
 
 	var portNum = flag.String("p", "3318", "Port number flag")
-	//What to do with the schema and token flags?
-	// for schema, default is ""; if user gives "", send an error
 	var schemaFlag = flag.String("s", "", "JSON schema flag")
 	if *schemaFlag == "" {
 		slog.Info("no schema")
 	}
-	// default should be Bearer token given by using Swagger to execute a POST to /auth
 	var tokenFlag = flag.String("t", "", "Bearer token flag")
 	if *tokenFlag == "" {
 		slog.Info("no token")

@@ -10,11 +10,13 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 )
 
+// A map of documents.
 type Database struct {
 	mu   sync.Mutex
 	docs map[string]documentinterface.Document
 }
 
+// Adds a new document to a database.
 func (db Database) AddDocument(name string, doc documentinterface.Document) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -22,6 +24,7 @@ func (db Database) AddDocument(name string, doc documentinterface.Document) {
 	db.docs[name] = doc
 }
 
+// Gets a document from a database.
 func (db Database) GetDocument(w http.ResponseWriter, name string) map[string]any {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -50,6 +53,7 @@ func (db Database) GetDocument(w http.ResponseWriter, name string) map[string]an
 	}
 }
 
+// Gets all documents from a database.
 func (db Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
 	db.mu.Lock()
 	defer db.mu.Unlock()
@@ -77,14 +81,17 @@ func (db Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
 	return doclist
 }
 
+// Factory for making database instances.
 type dbFactory struct {
 }
 
+// Creates and returns a new instance of dbFactory.
 func NewFactory() *dbFactory {
 	odbf := &dbFactory{}
 	return odbf
 }
 
+// Creates and returns a new database instance.
 func (f dbFactory) CreateDatabase() databaseinterface.Database {
 	newodb := Database{
 		docs: make(map[string]documentinterface.Document),

@@ -7,15 +7,17 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 )
 
+// A document containing content and metadata.
 type Document struct {
 	mu             sync.Mutex
 	content        []byte
-	createdBy      string // can this be private?
-	createdAt      int    // can this be private?
+	createdBy      string
+	createdAt      int
 	lastModifiedBy string
 	lastModifiedAt int
 }
 
+// Gets a document's content.
 func (doc Document) GetContent() []byte {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -23,6 +25,7 @@ func (doc Document) GetContent() []byte {
 	return doc.content
 }
 
+// Gets the user who created the document.
 func (doc Document) GetCreatedBy() string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -30,6 +33,7 @@ func (doc Document) GetCreatedBy() string {
 	return doc.createdBy
 }
 
+// Gets the timestamp of when the document was created.
 func (doc Document) GetCreatedAt() int {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -37,6 +41,7 @@ func (doc Document) GetCreatedAt() int {
 	return doc.createdAt
 }
 
+// Gets the user who last modified the document.
 func (doc Document) GetLastModifiedBy() string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -44,6 +49,7 @@ func (doc Document) GetLastModifiedBy() string {
 	return doc.lastModifiedBy
 }
 
+// Gets the timestamp of when the document was last modified.
 func (doc Document) GetLastModifiedAt() int {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -51,14 +57,17 @@ func (doc Document) GetLastModifiedAt() int {
 	return doc.lastModifiedAt
 }
 
+// Factory for making document instances.
 type docFactory struct {
 }
 
+// Creates and returns new instance of docFactory.
 func NewFactory() *docFactory {
 	odbf := &docFactory{}
 	return odbf
 }
 
+// Creates and returns a new document instance.
 func (f docFactory) CreateDocument(content []byte) documentinterface.Document {
 	newDoc := Document{
 		content:        content,
