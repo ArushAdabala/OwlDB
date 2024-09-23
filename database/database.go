@@ -1,10 +1,13 @@
 package database
 
 import (
+	"encoding/json"
+	"net/http"
 	"sync"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 )
 
 type Database struct {
@@ -13,19 +16,65 @@ type Database struct {
 }
 
 func (db Database) AddDocument(name string, doc documentinterface.Document) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+
 	db.docs[name] = doc
 }
 
-func (db Database) GetDocument(name string) documentinterface.Document {
-	_, ok := db.docs[name]
+func (db Database) GetDocument(w http.ResponseWriter, name string) map[string]any {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+
+	doc, ok := db.docs[name]
 	if !ok {
 		return nil
 	}
-	return db.docs[name]
+
+	var jsonVal jsondata.JSONValue
+	err := json.Unmarshal(doc.GetContent(), &jsonVal)
+	if err != nil {
+		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+		return nil
+	}
+
+	return map[string]any{
+		"path": "/" + name,
+		"doc":  jsonVal,
+		"meta": map[string]any{
+			"CreatedBy":      doc.GetCreatedBy(),
+			"CreatedAt":      doc.GetCreatedAt(),
+			"LastModifiedBy": doc.GetLastModifiedBy(),
+			"LastModifiedAt": doc.GetLastModifiedAt(),
+		},
+	}
 }
 
-func (db Database) GetAllDocuments() map[string]documentinterface.Document {
-	return db.docs
+func (db Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+
+	doclist := make([]map[string]any, 0)
+	for docName, document := range db.docs {
+		var jsonVal jsondata.JSONValue
+		err := json.Unmarshal(document.GetContent(), &jsonVal)
+		if err != nil {
+			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+			return nil
+		}
+
+		doclist = append(doclist, map[string]any{
+			"path": "/" + docName,
+			"doc":  jsonVal,
+			"meta": map[string]any{
+				"CreatedBy":      document.GetCreatedBy(),
+				"CreatedAt":      document.GetCreatedAt(),
+				"LastModifiedBy": document.GetLastModifiedBy(),
+				"LastModifiedAt": document.GetLastModifiedAt(),
+			},
+		})
+	}
+	return doclist
 }
 
 type dbFactory struct {
@@ -42,20 +91,3 @@ func (f dbFactory) CreateDatabase() databaseinterface.Database {
 	}
 	return newodb
 }
-
-// UpdateCheck receives the name of the database you are trying to upsert, the current value associated
-// (if any), and a boolean flag indicating whether a value exists that is associated with that key.
-// If "exists" is false, then the current value would just be the zero value of type V.
-// Right before doing the actual update or insert, the Upsert method should lock the node for the
-// given key (if one was found) and then call the check function.
-// The check function can either just return the desired value, no matter what,
-// or can make a conditional decision on whether to return a value at all,
-// or it can modify the current document.
-// func (f dbFactory) UpdateCheck(name string, currValue databaseinterface.Database, exists bool) (newVal databaseinterface.Database, err error) {
-// 	if !exists {
-// 		newValue := f.CreateDatabase()
-// 		return newValue, nil
-// 	} else {
-// 		return currValue, http.status
-// 	}
-// }

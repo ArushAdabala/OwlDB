@@ -4,13 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
@@ -35,41 +33,19 @@ func New(odbfactory odbInterface.OwlDBFactory, dbfactory databaseinterface.Datab
 	return mux
 }
 
-type jsondocument struct {
-	path    string
-	content jsondata.JSONValue
-	meta    struct {
-		CreatedBy      string
-		CreatedAt      int
-		LastModifiedBy string
-		LastModifiedAt int
-	}
-}
-
 func (router Router) route(w http.ResponseWriter, r *http.Request) {
 	var jsonMessage []byte
 	var status int
 	var err error
 	path := strings.Split(r.URL.Path, "/") // We need to always return the original passed path
-	if strings.Contains(r.URL.Path, "//") && !strings.Contains(r.URL.Path, "///") {
+	if strings.Contains(r.URL.EscapedPath(), "//") && !strings.Contains(r.URL.Path, "///") {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+
 		http.Error(w, `"bad path: // not allowed"`, http.StatusBadRequest)
-		jsonMessage, err = json.Marshal("bad path: // not allowed")
-		if err != nil {
-			// This should never happen
-			slog.Error("error marshaling error", "error", err)
-			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-			return
-		}
-		status = http.StatusBadRequest
+		return
 	} else {
-		slog.Info("we are here becasue we dont know hot o wocode")
 		switch r.Method {
-		case http.MethodOptions:
-			w.Header().Set("Access-Control-Allow-Origin", "*")
-			w.Header().Set("Allow", "GET, PUT")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-			w.WriteHeader(http.StatusOK)
 		case http.MethodGet:
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			w.Header().Set("Content-Type", "application/json")
@@ -77,86 +53,25 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 			var db databaseinterface.Database
 			db = router.odb.GetDatabase(path[2])
 			if db == nil {
-				jsonMessage, err = json.Marshal("not found")
-				if err != nil {
-					// This should never happen
-					slog.Error("error marshaling error", "error", err)
-					http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-					return
-				}
-				status = http.StatusNotFound
+				http.Error(w, `"not found"`, http.StatusNotFound)
+				return
 			} else {
 				if len(path) == 4 && path[3] == "" { // Checking that GET database request has trailing slash
-					slog.Info("route: received request", "Method", r.Method, "URL", r.URL.Path)
-					docList := make([]map[string]any, 0)
-
-					documents := db.GetAllDocuments()
-					for docName, document := range documents {
-						var jsonVal jsondata.JSONValue
-						err := json.Unmarshal(document.GetContent(), &jsonVal)
-						if err != nil {
-							slog.Error("getAllDocuments: error unmarshaling Document", "Name", docName, "error", err)
-							http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-							return
-						}
-
-						jsonDoc := map[string]any{
-							"path": "/" + docName,
-							"doc":  jsonVal,
-							"meta": map[string]any{
-								"CreatedBy":      document.GetCreatedBy(),
-								"CreatedAt":      document.GetCreatedAt(),
-								"LastModifiedBy": document.GetLastModifiedBy(),
-								"LastModifiedAt": document.GetLastModifiedAt(),
-							},
-						}
-						docList = append(docList, jsonDoc)
-					}
-
-					jsonMessage, err = json.Marshal(docList)
+					jsonMessage, err = json.Marshal(db.GetAllDocuments(w))
 					if err != nil {
-						slog.Error("getDatabase: error marshaling Database", "Name", path[2], "error", err)
 						http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 						return
 					}
-					slog.Info("route: received request", "Method", r.Method, "URL", r.URL.Path, "Length", len(path))
 					status = http.StatusOK
 				} else if len(path) == 4 && path[3] != "" { // Checks that GET document does not have a trailing slash
-					document := db.GetDocument(path[3])
+					document := db.GetDocument(w, path[3])
 					if document == nil {
-						msg := fmt.Sprintf("unable to retrieve document %s: not found", path[3])
-						jsonMessage, err = json.Marshal(msg)
-						if err != nil {
-							// This should never happen
-							slog.Error("error marshaling error", "error", err)
-							http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-							return
-						}
-						status = http.StatusNotFound
+						msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, path[3])
+						http.Error(w, msg, http.StatusNotFound)
+						return
 					} else {
-						var jsonVal jsondata.JSONValue
-						err := json.Unmarshal(document.GetContent(), &jsonVal)
+						jsonMessage, err = json.Marshal(document)
 						if err != nil {
-							slog.Error("retrieveToDo: error unmarshaling Document", "Name", path[3], "error", err)
-							http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-							return
-						}
-
-						jsonDoc := map[string]any{
-							"path": "/" + path[3],
-							"doc":  jsonVal,
-							"meta": map[string]any{
-								"CreatedBy":      document.GetCreatedBy(),
-								"CreatedAt":      document.GetCreatedAt(),
-								"LastModifiedBy": document.GetLastModifiedBy(),
-								"LastModifiedAt": document.GetLastModifiedAt(),
-							},
-						}
-
-						jsonMessage, err = json.Marshal(jsonDoc)
-						if err != nil {
-							// This should never happen
-							slog.Error("getDocument: error marshaling Document", "Name", path[3], "error", err)
 							http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 							return
 						}
@@ -170,52 +85,51 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 		case http.MethodPut:
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 			w.Header().Set("Content-Type", "application/json")
-			slog.Info("this is regular path and escaped path", "Path", r.URL.Path, "Escaped", r.URL.EscapedPath())
 
 			var db databaseinterface.Database
 
 			if len(path) == 3 { // calling PUT on a database
 				name := path[2]
 				if router.odb.GetDatabase(name) != nil {
-					msg := fmt.Sprintf("unable to create database %s: exists", name)
-					jsonMessage, err = json.Marshal(msg)
-					if err != nil {
-						// This should never happen
-						slog.Error("putDatabase: error marshaling Database", "Name", name, "error", err)
-						http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-						return
-					}
-					status = http.StatusBadRequest
+					msg := fmt.Sprintf(`"unable to create database %s: exists"`, name)
+					http.Error(w, msg, http.StatusBadRequest)
+					return
 				} else {
 					db = router.dbfactory.CreateDatabase()
 					router.odb.AddDatabase(name, db)
-					jsonMessage, err = json.Marshal(map[string]string{"uri": r.URL.Path})
 
+					jsonMessage, err = json.Marshal(map[string]string{"uri": r.URL.Path})
 					if err != nil {
-						slog.Error("retrieveToDo: error marshaling Database", "Name", name, "error", err)
 						http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 						return
 					}
+
 					status = http.StatusCreated
 				}
 			} else if len(path) == 4 { // calling PUT on a document
 				body, err := io.ReadAll(r.Body)
 				if err != nil {
 					http.Error(w, "unable to read body", http.StatusBadRequest)
+					return
 				}
+
+				if body == nil {
+					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
+					return
+				}
+
+				if len(body) == 0 {
+					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
+					return
+				}
+
 				db = router.odb.GetDatabase(path[2])
 				if db == nil {
-					jsonMessage, err = json.Marshal("containing collection/document does not exist")
-					if err != nil {
-						// This should never happen
-						slog.Error("putDatabase: error marshaling Database", "error", err)
-						http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-						return
-					}
-					status = http.StatusNotFound
+					http.Error(w, `"not found"`, http.StatusNotFound)
+					return
 				} else {
 					existed := false
-					if db.GetDocument(path[3]) != nil {
+					if db.GetDocument(w, path[3]) != nil {
 						existed = true
 					}
 					doc := router.docfactory.CreateDocument(body)
@@ -223,7 +137,6 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 
 					jsonMessage, err = json.Marshal(map[string]string{"uri": r.URL.Path})
 					if err != nil {
-						slog.Error("retrieveToDo: error marshaling Database", "Name", path[3], "error", err)
 						http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 						return
 					}
@@ -237,12 +150,16 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "\"unable to create collection: bad resource path\"", http.StatusBadRequest)
 				status = http.StatusBadRequest
 			}
-
+		case http.MethodOptions:
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Allow", "GET, PUT")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+			w.WriteHeader(http.StatusOK)
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
 	}
-	slog.Info("get here or square up")
 	w.WriteHeader(status)
 	w.Write(jsonMessage)
 

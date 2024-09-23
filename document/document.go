@@ -10,30 +10,45 @@ import (
 type Document struct {
 	mu             sync.Mutex
 	content        []byte
-	CreatedBy      string // can this be private?
-	CreatedAt      int    // can this be private?
-	LastModifiedBy string
-	LastModifiedAt int
+	createdBy      string // can this be private?
+	createdAt      int    // can this be private?
+	lastModifiedBy string
+	lastModifiedAt int
 }
 
 func (doc Document) GetContent() []byte {
+	doc.mu.Lock()
+	defer doc.mu.Unlock()
+
 	return doc.content
 }
 
 func (doc Document) GetCreatedBy() string {
-	return doc.CreatedBy
+	doc.mu.Lock()
+	defer doc.mu.Unlock()
+
+	return doc.createdBy
 }
 
 func (doc Document) GetCreatedAt() int {
-	return doc.CreatedAt
+	doc.mu.Lock()
+	defer doc.mu.Unlock()
+
+	return doc.createdAt
 }
 
 func (doc Document) GetLastModifiedBy() string {
-	return doc.LastModifiedBy
+	doc.mu.Lock()
+	defer doc.mu.Unlock()
+
+	return doc.lastModifiedBy
 }
 
 func (doc Document) GetLastModifiedAt() int {
-	return doc.LastModifiedAt
+	doc.mu.Lock()
+	defer doc.mu.Unlock()
+
+	return doc.lastModifiedAt
 }
 
 type docFactory struct {
@@ -47,10 +62,10 @@ func NewFactory() *docFactory {
 func (f docFactory) CreateDocument(content []byte) documentinterface.Document {
 	newDoc := Document{
 		content:        content,
-		CreatedBy:      "default",
-		CreatedAt:      int(time.Now().Unix()),
-		LastModifiedBy: "default",
-		LastModifiedAt: int(time.Now().Unix()),
+		createdBy:      "default",
+		createdAt:      int(time.Now().Unix()),
+		lastModifiedBy: "default",
+		lastModifiedAt: int(time.Now().Unix()),
 	}
 	return newDoc
 }

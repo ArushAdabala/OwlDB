@@ -15,10 +15,14 @@ type OwlDB struct {
 func (odb OwlDB) AddDatabase(name string, db databaseinterface.Database) {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
+
 	odb.dbs[name] = db
 }
 
 func (odb OwlDB) GetDatabase(name string) databaseinterface.Database {
+	odb.mu.Lock()
+	defer odb.mu.Unlock()
+
 	return odb.dbs[name]
 }
 
