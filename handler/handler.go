@@ -10,6 +10,13 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/parsing"
+)
+
+const (
+	DATABASE   = 0
+	DOCUMENT   = 1
+	COLLECTION = 2
 )
 
 // Holds the OwlDB instance factories to create database and document.
@@ -39,18 +46,26 @@ func New(odbfactory odbInterface.OwlDBFactory, dbfactory databaseinterface.Datab
 
 // Handle HTTP requests based on method and path length.
 func (router Router) route(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodOptions {
+		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Allow", "GET, PUT")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}
+
 	var jsonMessage []byte // JSON data response.
 	var status int         // HTTP status code.
 	var err error
-	path := strings.Split(r.URL.Path, "/") // Always return the original passed path.
-	// Check for invalid paths with double slashes,
-	if strings.Contains(r.URL.EscapedPath(), "//") && !strings.Contains(r.URL.Path, "///") {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Content-Type", "application/json")
 
-		http.Error(w, `"bad path: // not allowed"`, http.StatusBadRequest)
+	splitPath := strings.Split(r.URL.Path, "/")
+	parseInfo := parsing.ParseRequest(r.URL.Path, splitPath, r.Method)
+	if parseInfo.Errored {
+		http.Error(w, parseInfo.ErrString, parseInfo.Status)
 		return
-	} else {
+	}
+	if splitPath[1] == "v1" {
 		switch r.Method {
 		case http.MethodGet:
 			// Handle GET requests.
@@ -58,13 +73,13 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 
 			var db databaseinterface.Database
-			db = router.odb.GetDatabase(path[2])
+			db = router.odb.GetDatabase(splitPath[2])
 			if db == nil {
 				http.Error(w, `"not found"`, http.StatusNotFound)
 				return
 			} else {
 				// Check if the request is for all documents in the database.
-				if len(path) == 4 && path[3] == "" { // Check that GET database request has trailing slash.
+				if parseInfo.Datatype == DATABASE { // Check that GET database request has trailing slash.
 					jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) //Get all documents from the database.
 					if err != nil {
 						http.Error(w, `"internal server error"`, http.StatusInternalServerError)
@@ -72,10 +87,10 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 					}
 					status = http.StatusOK
 					// Get one document from the database.
-				} else if len(path) == 4 && path[3] != "" { // Check that GET document does not have a trailing slash.
-					document := db.GetDocument(w, path[3])
+				} else if parseInfo.Datatype == DOCUMENT { // Check that GET document does not have a trailing slash.
+					document := db.GetDocument(w, splitPath[len(splitPath)-1])
 					if document == nil {
-						msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, path[3])
+						msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, splitPath[len(splitPath)-1])
 						http.Error(w, msg, http.StatusNotFound)
 						return
 					} else {
@@ -99,16 +114,15 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 			var db databaseinterface.Database
 
 			// Check if the request is to put a new database.
-			if len(path) == 3 {
-				name := path[2]
-				if router.odb.GetDatabase(name) != nil {
-					msg := fmt.Sprintf(`"unable to create database %s: exists"`, name)
+			if parseInfo.Datatype == DATABASE {
+				if router.odb.GetDatabase(splitPath[2]) != nil {
+					msg := fmt.Sprintf(`"unable to create database %s: exists"`, splitPath[2])
 					http.Error(w, msg, http.StatusBadRequest)
 					return
 				} else {
 					// Create a new database and add it to OwlDB.
 					db = router.dbfactory.CreateDatabase()
-					router.odb.AddDatabase(name, db)
+					router.odb.AddDatabase(splitPath[2], db)
 
 					jsonMessage, err = json.Marshal(map[string]string{"uri": r.URL.Path})
 					if err != nil {
@@ -118,7 +132,7 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 
 					status = http.StatusCreated
 				}
-			} else if len(path) == 4 {
+			} else if parseInfo.Datatype == DOCUMENT {
 				// Handle creating a new document.
 				// Read the request body.
 				body, err := io.ReadAll(r.Body)
@@ -138,17 +152,17 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 				}
 
 				// Get the database, create a new document, and add the document to the database.
-				db = router.odb.GetDatabase(path[2])
+				db = router.odb.GetDatabase(splitPath[2])
 				if db == nil {
 					http.Error(w, `"not found"`, http.StatusNotFound)
 					return
 				} else {
 					existed := false
-					if db.GetDocument(w, path[3]) != nil {
+					if db.GetDocument(w, splitPath[3]) != nil {
 						existed = true
 					}
 					doc := router.docfactory.CreateDocument(body)
-					db.AddDocument(path[3], doc)
+					db.AddDocument(splitPath[3], doc)
 
 					// Marshal the document's path.
 					jsonMessage, err = json.Marshal(map[string]string{"uri": r.URL.Path})
@@ -162,17 +176,12 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 						status = http.StatusCreated
 					}
 				}
-			} else if len(path) >= 4 && path[len(path)-1] == "" { // Extra slashes past an attempted document request.
+			} else if parseInfo.Datatype == COLLECTION {
+				// COLLECTION STUFF
+			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] == "" { // Extra slashes past an attempted document request.
 				http.Error(w, "\"unable to create collection: bad resource path\"", http.StatusBadRequest)
 				status = http.StatusBadRequest
 			}
-		case http.MethodOptions:
-			// Handle OPTIONS requests. Allowable origins, methods, and handlers.
-			w.Header().Set("Access-Control-Allow-Origin", "*")
-			w.Header().Set("Allow", "GET, PUT")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-			w.WriteHeader(http.StatusOK)
 		default:
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}
