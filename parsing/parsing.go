@@ -27,11 +27,6 @@ func ParseRequest(req string, path []string, method string) ParseReqInfo {
 		returnInfo = ParseReqInfo{ErrString: `"bad path: // not allowed"`, Status: http.StatusBadRequest, Errored: true}
 		return returnInfo
 	} // If this does not return, then whole path should be considered valid actually (except trailing slashes)
-	if path[1] != "v1" && path[1] != "auth" {
-		// not sure what error this should return so i'll make it up for now
-		returnInfo = ParseReqInfo{ErrString: `"you dumb idiot, why'd you not use v1 or auth"`, Status: http.StatusBadRequest, Errored: true}
-		return returnInfo
-	}
 	if method == "PUT" {
 		returnInfo.Datatype = parsePut(path)
 		return returnInfo

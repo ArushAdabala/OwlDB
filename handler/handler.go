@@ -60,12 +60,12 @@ func (router Router) route(w http.ResponseWriter, r *http.Request) {
 	var err error
 
 	splitPath := strings.Split(r.URL.Path, "/")
-	parseInfo := parsing.ParseRequest(r.URL.Path, splitPath, r.Method)
-	if parseInfo.Errored {
-		http.Error(w, parseInfo.ErrString, parseInfo.Status)
-		return
-	}
 	if splitPath[1] == "v1" {
+		parseInfo := parsing.ParseRequest(r.URL.Path, splitPath, r.Method)
+		if parseInfo.Errored {
+			http.Error(w, parseInfo.ErrString, parseInfo.Status)
+			return
+		}
 		switch r.Method {
 		case http.MethodGet:
 			// Handle GET requests.
