@@ -1,6 +1,7 @@
 package owlDB
 
 import (
+	"net/http"
 	"sync"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
@@ -11,6 +12,7 @@ import (
 type OwlDB struct {
 	mu  sync.Mutex
 	dbs map[string]databaseinterface.Database
+	mux *http.ServeMux
 }
 
 // Adds a new database to OwlDB.
@@ -43,6 +45,8 @@ func NewFactory() *odbFactory {
 func (f odbFactory) CreateOwlDB() odbInterface.OwlDB {
 	newodb := OwlDB{
 		dbs: make(map[string]databaseinterface.Database),
+		mux: http.NewServeMux(),
 	}
+
 	return newodb
 }

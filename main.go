@@ -32,8 +32,6 @@ func main() {
 	}
 	flag.Parse()
 
-	slog.Info("we are gonna show you the reg path2")
-
 	server := http.Server{
 		Addr:    ":" + *portNum,
 		Handler: handler,

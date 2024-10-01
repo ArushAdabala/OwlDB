@@ -14,6 +14,7 @@ import (
 type Database struct {
 	mu   sync.Mutex
 	docs map[string]documentinterface.Document
+	mux  *http.ServeMux
 }
 
 // Adds a new document to a database.
@@ -95,6 +96,8 @@ func NewFactory() *dbFactory {
 func (f dbFactory) CreateDatabase() databaseinterface.Database {
 	newodb := Database{
 		docs: make(map[string]documentinterface.Document),
+		mux:  http.NewServeMux(),
 	}
+
 	return newodb
 }

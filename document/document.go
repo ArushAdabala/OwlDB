@@ -1,6 +1,7 @@
 package document
 
 import (
+	"net/http"
 	"sync"
 	"time"
 
@@ -15,6 +16,7 @@ type Document struct {
 	createdAt      int
 	lastModifiedBy string
 	lastModifiedAt int
+	mux            *http.ServeMux
 }
 
 // Gets a document's content.
@@ -75,6 +77,7 @@ func (f docFactory) CreateDocument(content []byte) documentinterface.Document {
 		createdAt:      int(time.Now().Unix()),
 		lastModifiedBy: "default",
 		lastModifiedAt: int(time.Now().Unix()),
+		mux:            http.NewServeMux(),
 	}
 	return newDoc
 }
