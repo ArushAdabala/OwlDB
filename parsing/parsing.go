@@ -1,38 +1,22 @@
 package parsing
 
-import (
-	"net/http"
-	"strings"
-)
-
 const (
 	DATABASE   = 0
 	DOCUMENT   = 1
 	COLLECTION = 2
 )
 
-type ParseReqInfo struct {
-	ErrString string
-	Status    int
-	Errored   bool
-	Datatype  int
-}
-
 // don't actually need all the cases just put and everything else basically
 // auth shouldn't happen here, but in the handler
 // everything here is just /v1's
-func ParseRequest(req string, path []string, method string) ParseReqInfo {
-	returnInfo := ParseReqInfo{ErrString: "", Status: 0, Errored: false}
-	if strings.Contains(req, "//") && !strings.Contains(req, "///") {
-		returnInfo = ParseReqInfo{ErrString: `"bad path: // not allowed"`, Status: http.StatusBadRequest, Errored: true}
-		return returnInfo
-	} // If this does not return, then whole path should be considered valid actually (except trailing slashes)
+func ParseRequest(req string, path []string, method string) int {
+	var datatype int
 	if method == "PUT" {
-		returnInfo.Datatype = parsePut(path)
-		return returnInfo
+		datatype = parsePut(path)
+		return datatype
 	} else {
-		returnInfo.Datatype = parseAll(path)
-		return returnInfo
+		datatype = parseAll(path)
+		return datatype
 	}
 }
 
