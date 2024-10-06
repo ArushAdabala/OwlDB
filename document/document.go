@@ -1,6 +1,7 @@
 package document
 
 import (
+	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -80,4 +81,10 @@ func (f docFactory) CreateDocument(content []byte) documentinterface.Document {
 		mux:            http.NewServeMux(),
 	}
 	return newDoc
+}
+
+func (doc Document) NewServeMux(name string, docfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
+	doc.mux = http.NewServeMux()
+	doc.mux.HandleFunc(fmt.Sprintf("/%s/", name), docfunc) // before could be a database or collection
+	return doc.mux
 }

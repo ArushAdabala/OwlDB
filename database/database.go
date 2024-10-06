@@ -2,6 +2,7 @@ package database
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync"
 
@@ -96,8 +97,13 @@ func NewFactory() *dbFactory {
 func (f dbFactory) CreateDatabase() databaseinterface.Database {
 	newodb := Database{
 		docs: make(map[string]documentinterface.Document),
-		mux:  http.NewServeMux(),
 	}
 
 	return newodb
+}
+
+func (db Database) NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
+	db.mux = http.NewServeMux()
+	db.mux.HandleFunc(fmt.Sprintf("/%s/", name), dbfunc) // not sure if this self invocation is what we want
+	return db.mux
 }

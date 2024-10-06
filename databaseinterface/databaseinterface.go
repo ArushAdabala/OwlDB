@@ -11,6 +11,7 @@ type Database interface {
 	AddDocument(name string, doc documentinterface.Document)
 	GetDocument(w http.ResponseWriter, name string) map[string]any
 	GetAllDocuments(w http.ResponseWriter) []map[string]any
+	NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux
 }
 
 // Defines methods for creating a new database.

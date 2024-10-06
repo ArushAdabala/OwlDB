@@ -4,25 +4,35 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
 )
 
-func (router Router) handleDoc(w http.ResponseWriter, r *http.Request) {
+func (router Router) handleDoc(w http.ResponseWriter, r *http.Request, prevPath string) {
 	var status int
 	var jsonMessage []byte
 	var err error
+	slog.Info("Handling document now")
 	splitPath := strings.Split(r.URL.Path, "/")
+	cntname := splitPath[1]
+	name := splitPath[2]
+	if len(splitPath) > 3 { // need to send off to appropriate place
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, cntname) // should start with slash
+		router.handleColl(w, r, cntname)                     // document will only be followed by collection
+		return
+	}
 
+	slog.Info("Document is end of the path, so processing it now")
 	switch r.Method {
 	case http.MethodPut:
 		// Handle creating a new document.
 		// Read the request body.
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
-			http.Error(w, "unable to read body", http.StatusBadRequest)
+			http.Error(w, `"unable to read body"`, http.StatusBadRequest)
 			return
 		}
 
@@ -37,20 +47,22 @@ func (router Router) handleDoc(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Get the database, create a new document, and add the document to the database.
-		db := router.odb.GetDatabase(splitPath[2])
+		// TO-DO: Need to have a way to check for the collection if don't use serve mux per object way
+		db := router.odb.GetDatabase(cntname)
 		if db == nil {
-			http.Error(w, `"not found"`, http.StatusNotFound)
+			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 			return
 		} else {
 			existed := false
-			if db.GetDocument(w, splitPath[3]) != nil {
+			if db.GetDocument(w, name) != nil {
 				existed = true
 			}
 			doc := router.docfactory.CreateDocument(body)
-			db.AddDocument(splitPath[3], doc)
+			//doc.NewServeMux(name, router.handleDoc)
+			db.AddDocument(name, doc)
 
 			// Marshal the document's path.
-			jsonMessage, err = json.Marshal(map[string]string{"uri": r.URL.Path})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": prevPath + r.URL.Path})
 			if err != nil {
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
@@ -63,14 +75,14 @@ func (router Router) handleDoc(w http.ResponseWriter, r *http.Request) {
 		}
 	case http.MethodGet:
 		var db databaseinterface.Database
-		db = router.odb.GetDatabase(splitPath[2])
+		db = router.odb.GetDatabase(cntname)
 		if db == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
-			document := db.GetDocument(w, splitPath[len(splitPath)-1])
+			document := db.GetDocument(w, name)
 			if document == nil {
-				msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, splitPath[len(splitPath)-1])
+				msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, name)
 				http.Error(w, msg, http.StatusNotFound)
 				return
 			} else {

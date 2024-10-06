@@ -50,3 +50,10 @@ func (f odbFactory) CreateOwlDB() odbInterface.OwlDB {
 
 	return newodb
 }
+
+func (odb OwlDB) NewServeMux(routeFunc, authFunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
+	odb.mux = http.NewServeMux()
+	odb.mux.HandleFunc("/v1/", routeFunc)
+	odb.mux.HandleFunc("/auth", authFunc)
+	return odb.mux
+}
