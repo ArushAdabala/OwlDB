@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -70,6 +72,8 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	//var status int         // HTTP status code.
 	//var err error
 
+	// Not working again, no response from server as though it's not even processing it as a path to send anywhere
+	// Actually, this is working on swagger which is weird but okay!
 	if strings.Contains(r.URL.Path, "//") && !strings.Contains(r.URL.Path, "///") { // handle double slashes in request
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
@@ -77,9 +81,6 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		http.Error(w, "bad path: // not allowed", http.StatusBadRequest)
 		return
 	}
-
-	//splitPath := strings.Split(r.URL.Path, "/")
-	//datatype := parsing.ParseRequest(r.URL.Path, splitPath, r.Method)
 
 	// start with database handling
 	// if path left is just a slash or empty (length 1 or 0), should handle request for database
@@ -89,22 +90,6 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	r.URL.Path = strings.TrimPrefix(r.URL.Path, "/v1")
 	slog.Info("Sent to handle database")
 	router.handleDB(w, r, "/v1")
-	return
-	// if datatype == DATABASE {
-	// 	// dbmux := http.NewServeMux()
-	// 	// dbmux.HandleFunc("/{database}", router.handleDB)
-
-	// 	router.handleDB(w, r)
-	// } else if datatype == DOCUMENT {
-	// 	router.handleDoc(w, r)
-	// } else { // datatype is a collection
-	// 	router.handleColl(w, r)
-	// }
-
-	// Send a Created status response and the JSON data response.
-	// w.WriteHeader(status)
-	// w.Write(jsonMessage)
-
 }
 
 func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
@@ -112,7 +97,63 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 }
 
 func (router Router) handleColl(w http.ResponseWriter, r *http.Request, prevPath string) {
-	panic("not implemented")
+	var status int
+	var jsonMessage []byte
+	var err error
+	slog.Info("Handling collection now")
+	splitPath := strings.Split(r.URL.Path, "/")
+	cntname := splitPath[1]
+	name := splitPath[2]
+	if len(splitPath) > 3 && splitPath[3] != "" {
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+cntname) // should start with slash
+		slog.Info("Sending to handle document")
+		router.handleDoc(w, r, prevPath+"/"+cntname)
+		return
+	}
+	slog.Info("Collection is end of the path, so processing it now")
+	switch r.Method {
+	case http.MethodPut:
+		if router.odb.GetDatabase(cntname) != nil { // TO-DO: need to get the collection from the appropriate document actually
+			http.Error(w, fmt.Sprintf(`"unable to create collection %s: exists"`, name), http.StatusBadRequest)
+			return
+		} else {
+			// TO-DO: Create a new collection and add it to appropriate document.
+			db := router.dbfactory.CreateDatabase()
+			//db.NewServeMux(name, router.handleDB)
+			router.odb.AddDatabase(name, db)
+
+			jsonMessage, err = json.Marshal(map[string]string{"uri": prevPath + r.URL.Path})
+			if err != nil {
+				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+				return
+			}
+
+			status = http.StatusCreated
+		}
+	case http.MethodGet:
+		var db databaseinterface.Database
+		db = router.odb.GetDatabase(name)
+		if db == nil {
+			http.Error(w, `"not found"`, http.StatusNotFound)
+			return
+		} else {
+			jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) //Get all documents from the database.
+			if err != nil {
+				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+				return
+			}
+			status = http.StatusOK
+		}
+	case http.MethodPost:
+	case http.MethodDelete:
+	default:
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	// Send a Created status response and the JSON data response.
+	w.WriteHeader(status)
+	w.Write(jsonMessage)
 }
 
 func (router Router) SetDocMux() {

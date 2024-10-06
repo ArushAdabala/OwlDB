@@ -47,10 +47,10 @@ func (db Database) GetDocument(w http.ResponseWriter, name string) map[string]an
 		"path": "/" + name,
 		"doc":  jsonVal,
 		"meta": map[string]any{
-			"CreatedBy":      doc.GetCreatedBy(),
-			"CreatedAt":      doc.GetCreatedAt(),
-			"LastModifiedBy": doc.GetLastModifiedBy(),
-			"LastModifiedAt": doc.GetLastModifiedAt(),
+			"createdBy":      doc.GetCreatedBy(),
+			"createdAt":      doc.GetCreatedAt(),
+			"lastModifiedBy": doc.GetLastModifiedBy(),
+			"lastModifiedAt": doc.GetLastModifiedAt(),
 		},
 	}
 }

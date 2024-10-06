@@ -20,8 +20,8 @@ func (router Router) handleDoc(w http.ResponseWriter, r *http.Request, prevPath 
 	cntname := splitPath[1]
 	name := splitPath[2]
 	if len(splitPath) > 3 { // need to send off to appropriate place
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, cntname) // should start with slash
-		router.handleColl(w, r, cntname)                     // document will only be followed by collection
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+cntname) // should start with slash
+		router.handleColl(w, r, prevPath+"/"+cntname)            // document will only be followed by collection
 		return
 	}
 

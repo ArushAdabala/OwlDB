@@ -16,18 +16,11 @@ func (router Router) handleDB(w http.ResponseWriter, r *http.Request, prevPath s
 	var err error
 	slog.Info("Handling database now")
 	splitPath := strings.Split(r.URL.Path, "/")
-	name := splitPath[1]                           // starts with slash so name is at index 1
-	if len(splitPath) >= 3 && splitPath[2] != "" { // need to send off to appropriate place
-		// r.URL.Path = r.URL.Path[len(name):] // maybe should keep the part right before actually
-		if splitPath[len(splitPath)-1] == "" { // collection ends with slash; but this is incorrect anyways
-			slog.Info("Sending to handle collection")
-			router.handleColl(w, r, "")
-			return
-		} else {
-			slog.Info("Sending to handle document")
-			router.handleDoc(w, r, "")
-			return
-		}
+	name := splitPath[1]    // starts with slash so name is at index 1
+	if len(splitPath) > 2 { // database must be followed by document
+		slog.Info("Sending to handle document")
+		router.handleDoc(w, r, "/v1")
+		return
 	}
 	slog.Info("Database is end of the path, so processing it now")
 	switch r.Method {
