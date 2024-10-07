@@ -11,13 +11,17 @@ import (
 
 // A document containing content and metadata.
 type Document struct {
-	mu             sync.Mutex
-	content        []byte
+	mu       sync.Mutex
+	content  []byte
+	metadata metadata
+	mux      *http.ServeMux
+}
+
+type metadata struct {
 	createdBy      string
 	createdAt      int
 	lastModifiedBy string
 	lastModifiedAt int
-	mux            *http.ServeMux
 }
 
 // Gets a document's content.
@@ -33,7 +37,7 @@ func (doc Document) GetCreatedBy() string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
-	return doc.createdBy
+	return doc.metadata.createdBy
 }
 
 // Gets the timestamp of when the document was created.
@@ -41,7 +45,7 @@ func (doc Document) GetCreatedAt() int {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
-	return doc.createdAt
+	return doc.metadata.createdAt
 }
 
 // Gets the user who last modified the document.
@@ -49,7 +53,7 @@ func (doc Document) GetLastModifiedBy() string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
-	return doc.lastModifiedBy
+	return doc.metadata.lastModifiedBy
 }
 
 // Gets the timestamp of when the document was last modified.
@@ -57,7 +61,7 @@ func (doc Document) GetLastModifiedAt() int {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
-	return doc.lastModifiedAt
+	return doc.metadata.lastModifiedAt
 }
 
 // Factory for making document instances.
@@ -73,12 +77,14 @@ func NewFactory() *docFactory {
 // Creates and returns a new document instance.
 func (f docFactory) CreateDocument(content []byte) documentinterface.Document {
 	newDoc := Document{
-		content:        content,
-		createdBy:      "default",
-		createdAt:      int(time.Now().Unix()),
-		lastModifiedBy: "default",
-		lastModifiedAt: int(time.Now().Unix()),
-		mux:            http.NewServeMux(),
+		content: content,
+		metadata: metadata{
+			createdBy:      "default",
+			createdAt:      int(time.Now().Unix()),
+			lastModifiedBy: "default",
+			lastModifiedAt: int(time.Now().Unix()),
+		},
+		mux: http.NewServeMux(),
 	}
 	return newDoc
 }

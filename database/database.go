@@ -2,7 +2,6 @@ package database
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"sync"
 
@@ -24,6 +23,18 @@ func (db Database) AddDocument(name string, doc documentinterface.Document) {
 	defer db.mu.Unlock()
 
 	db.docs[name] = doc
+}
+
+func (db Database) GetDocObject(name string) documentinterface.Document {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+
+	doc, ok := db.docs[name]
+	if !ok {
+		return nil
+	}
+
+	return doc
 }
 
 // Gets a document from a database.
@@ -100,10 +111,4 @@ func (f dbFactory) CreateDatabase() databaseinterface.Database {
 	}
 
 	return newodb
-}
-
-func (db Database) NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
-	db.mux = http.NewServeMux()
-	db.mux.HandleFunc(fmt.Sprintf("/%s/", name), dbfunc) // not sure if this self invocation is what we want
-	return db.mux
 }

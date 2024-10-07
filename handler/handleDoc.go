@@ -9,9 +9,18 @@ import (
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 )
 
-func (router Router) handleDoc(w http.ResponseWriter, r *http.Request, prevPath string) {
+type DocumentHandler struct {
+	doc documentinterface.Document
+}
+
+func NewDocumentHandler(doc documentinterface.Document) *DocumentHandler {
+	return &DocumentHandler{doc: doc}
+}
+
+func (doc *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var jsonMessage []byte
 	var err error
@@ -20,8 +29,9 @@ func (router Router) handleDoc(w http.ResponseWriter, r *http.Request, prevPath 
 	cntname := splitPath[1]
 	name := splitPath[2]
 	if len(splitPath) > 3 { // need to send off to appropriate place
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+cntname) // should start with slash
-		router.handleColl(w, r, prevPath+"/"+cntname)            // document will only be followed by collection
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+cntname+"/"+name) // should start with slash
+
+		router.handleColl(w, r) // document will only be followed by collection
 		return
 	}
 
@@ -62,7 +72,7 @@ func (router Router) handleDoc(w http.ResponseWriter, r *http.Request, prevPath 
 			db.AddDocument(name, doc)
 
 			// Marshal the document's path.
-			jsonMessage, err = json.Marshal(map[string]string{"uri": prevPath + r.URL.Path})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value("fullPath").(string)})
 			if err != nil {
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return

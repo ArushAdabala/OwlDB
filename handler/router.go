@@ -1,8 +1,7 @@
 package handler
 
 import (
-	"encoding/json"
-	"fmt"
+	"context"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -87,79 +86,48 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	// else see if name of next section is a document or collection in db and pass to that one
 	// if it is a name, but doesn't already exist, should create new based off ending slash
 	// db := router.odb.GetDatabase(splitPath[2]) only need this line if each thing will have its own mux
+	r.WithContext(context.WithValue(r.Context(), "fullPath", r.URL.Path))
 	r.URL.Path = strings.TrimPrefix(r.URL.Path, "/v1")
+
 	slog.Info("Sent to handle database")
-	router.handleDB(w, r, "/v1")
+	splitPath := strings.Split(r.URL.Path, "/")
+	dbname := splitPath[1]
+	db := router.odb.GetDatabase(dbname)
+	if db == nil {
+		if len(splitPath) >= 3 && splitPath[2] != "" { // trying to do something with docs/collections in a non-existent database
+			http.Error(w, `"not found"`, http.StatusNotFound)
+			return
+		} else if len(splitPath) == 3 && splitPath[2] == "" {
+			db = router.dbfactory.CreateDatabase()
+		}
+	}
+	dbHandler := NewDatabaseHandler(db)
+	dbHandler.HandleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
 }
 
 func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 	panic("not implemented")
 }
 
-func (router Router) handleColl(w http.ResponseWriter, r *http.Request, prevPath string) {
-	var status int
-	var jsonMessage []byte
-	var err error
-	slog.Info("Handling collection now")
-	splitPath := strings.Split(r.URL.Path, "/")
-	cntname := splitPath[1]
-	name := splitPath[2]
-	if len(splitPath) > 3 && splitPath[3] != "" {
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+cntname) // should start with slash
-		slog.Info("Sending to handle document")
-		router.handleDoc(w, r, prevPath+"/"+cntname)
-		return
-	}
-	slog.Info("Collection is end of the path, so processing it now")
-	switch r.Method {
-	case http.MethodPut:
-		if router.odb.GetDatabase(cntname) != nil { // TO-DO: need to get the collection from the appropriate document actually
-			http.Error(w, fmt.Sprintf(`"unable to create collection %s: exists"`, name), http.StatusBadRequest)
-			return
-		} else {
-			// TO-DO: Create a new collection and add it to appropriate document.
-			db := router.dbfactory.CreateDatabase()
-			//db.NewServeMux(name, router.handleDB)
-			router.odb.AddDatabase(name, db)
+// func (router *Router) createDBForPut(next *http.Handler) http.Handler {
+// 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// 		if r.Method == http.MethodPut {
+// 			splitPath := strings.Split(r.URL.Path, "/")
+// 			dbname := splitPath[1]
+// 			db := router.odb.GetDatabase(dbname)
+// 			if db == nil && len(splitPath) == 3 && splitPath[2] == "" {
+// 				db = router.dbfactory.CreateDatabase()
+// 				router.odb.AddDatabase(dbname, db)
 
-			jsonMessage, err = json.Marshal(map[string]string{"uri": prevPath + r.URL.Path})
-			if err != nil {
-				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-				return
-			}
+// 				jsonMessage, err := json.Marshal(map[string]string{"uri": r.Context().Value("fullPath").(string)})
+// 				if err != nil {
+// 					http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+// 					return
+// 				}
 
-			status = http.StatusCreated
-		}
-	case http.MethodGet:
-		var db databaseinterface.Database
-		db = router.odb.GetDatabase(name)
-		if db == nil {
-			http.Error(w, `"not found"`, http.StatusNotFound)
-			return
-		} else {
-			jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) //Get all documents from the database.
-			if err != nil {
-				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-				return
-			}
-			status = http.StatusOK
-		}
-	case http.MethodPost:
-	case http.MethodDelete:
-	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	// Send a Created status response and the JSON data response.
-	w.WriteHeader(status)
-	w.Write(jsonMessage)
-}
-
-func (router Router) SetDocMux() {
-	// odbmux.Handle("/{database}/", http.StripPrefix("/{database}", docmux))
-}
-
-func (router Router) SetCollMux() {
-	// docmux.Handle("/{document}", http.StripPrefix("/{document}", collmux))
-}
+// 				w.WriteHeader(http.StatusCreated)
+// 				w.Write(jsonMessage)
+// 			}
+// 		}
+// 	})
+// }
