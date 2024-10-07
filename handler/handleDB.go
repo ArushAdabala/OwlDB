@@ -8,18 +8,18 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
 type DatabaseHandler struct {
 	owldb      odbInterface.OwlDB
-	db         databaseinterface.DocumentContainer
+	db         doccontainerinterface.DocumentContainer
 	docFactory documentinterface.DocumentFactory
 }
 
-func NewDatabaseHandler(db databaseinterface.DocumentContainer, docFact documentinterface.DocumentFactory) *DatabaseHandler {
+func NewDatabaseHandler(db doccontainerinterface.DocumentContainer, docFact documentinterface.DocumentFactory) *DatabaseHandler {
 	return &DatabaseHandler{db: db, docFactory: docFact}
 }
 
@@ -92,7 +92,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			status = http.StatusCreated
 		}
 	case http.MethodGet:
-		var db databaseinterface.DocumentContainer
+		var db doccontainerinterface.DocumentContainer
 		db = dbhandler.owldb.GetDatabase(name)
 		if db == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)

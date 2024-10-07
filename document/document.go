@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 )
 
@@ -15,6 +16,7 @@ type Document struct {
 	content  []byte
 	metadata metadata
 	mux      *http.ServeMux
+	colls    map[string]doccontainerinterface.DocumentContainer
 }
 
 type metadata struct {
@@ -62,6 +64,20 @@ func (doc Document) GetLastModifiedAt() int {
 	defer doc.mu.Unlock()
 
 	return doc.metadata.lastModifiedAt
+}
+
+func (doc Document) GetCollection(name string) doccontainerinterface.DocumentContainer {
+	doc.mu.Lock()
+	defer doc.mu.Unlock()
+
+	return doc.colls[name]
+}
+
+func (doc Document) AddCollection(name string, coll doccontainerinterface.DocumentContainer) {
+	doc.mu.Lock()
+	defer doc.mu.Unlock()
+
+	doc.colls[name] = coll
 }
 
 // Factory for making document instances.

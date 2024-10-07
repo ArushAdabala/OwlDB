@@ -8,12 +8,12 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 )
 
 type DocumentHandler struct {
-	container databaseinterface.DocumentContainer
+	container doccontainerinterface.DocumentContainer
 	doc       documentinterface.Document
 }
 
@@ -21,7 +21,7 @@ func NewDocumentHandler(doc documentinterface.Document) *DocumentHandler {
 	return &DocumentHandler{doc: doc}
 }
 
-func (doc *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
+func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var jsonMessage []byte
 	var err error
@@ -31,8 +31,9 @@ func (doc *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
 	name := splitPath[2]
 	if len(splitPath) > 3 { // need to send off to appropriate place
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+cntname+"/"+name) // should start with slash
-
-		.HandleColl(w, r) // document will only be followed by collection
+		coll := dochandler.doc.GetCollection(name)
+		collhandler := NewCollectionHandler(coll)
+		collhandler.HandleColl(w, r) // document will only be followed by collection
 		return
 	}
 
@@ -59,18 +60,18 @@ func (doc *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
 
 		// Get the database, create a new document, and add the document to the database.
 		// TO-DO: Need to have a way to check for the collection if don't use serve mux per object way
-		db := router.odb.GetDatabase(cntname)
-		if db == nil {
+		container := dochandler.container
+		if container == nil {
 			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 			return
 		} else {
 			existed := false
-			if db.GetDocument(w, name) != nil {
+			if container.GetDocument(w, name) != nil {
 				existed = true
 			}
-			doc := router.docfactory.CreateDocument(body)
+			doc := dochandler.doc
 			//doc.NewServeMux(name, router.handleDoc)
-			db.AddDocument(name, doc)
+			container.AddDocument(name, doc)
 
 			// Marshal the document's path.
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value("fullPath").(string)})
@@ -85,13 +86,13 @@ func (doc *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case http.MethodGet:
-		var db databaseinterface.Database
-		db = router.odb.GetDatabase(cntname)
-		if db == nil {
+		var container doccontainerinterface.DocumentContainer
+		container = dochandler.container
+		if container == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
-			document := db.GetDocument(w, name)
+			document := container.GetDocument(w, name)
 			if document == nil {
 				msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, name)
 				http.Error(w, msg, http.StatusNotFound)

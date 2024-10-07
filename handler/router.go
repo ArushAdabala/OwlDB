@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
@@ -20,7 +20,7 @@ const (
 // Holds the OwlDB instance factories to create database and document.
 type Router struct {
 	odb        odbInterface.OwlDB
-	dbfactory  databaseinterface.DatabaseFactory
+	dbfactory  doccontainerinterface.DatabaseFactory
 	docfactory documentinterface.DocumentFactory
 }
 
@@ -28,7 +28,7 @@ type Auth struct {
 }
 
 // Initializes a new Router with input factories and returns a HTTP handler.
-func New(odbfactory odbInterface.OwlDBFactory, dbfactory databaseinterface.DatabaseFactory, docfactory documentinterface.DocumentFactory) http.Handler {
+func New(odbfactory odbInterface.OwlDBFactory, dbfactory doccontainerinterface.DatabaseFactory, docfactory documentinterface.DocumentFactory) http.Handler {
 	odb := odbfactory.CreateOwlDB()
 
 	// Initialize Router with the OwlDB instance and factories.

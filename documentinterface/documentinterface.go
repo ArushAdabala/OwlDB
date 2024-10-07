@@ -13,7 +13,8 @@ type Document interface {
 	GetCreatedAt() int
 	GetLastModifiedBy() string
 	GetLastModifiedAt() int
-	GetCollection() doccontainerinterface.DocumentContainer
+	GetCollection(name string) doccontainerinterface.DocumentContainer
+	AddCollection(name string, coll doccontainerinterface.DocumentContainer)
 }
 
 // Defines the method to create a new document.

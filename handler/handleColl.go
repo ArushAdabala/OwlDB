@@ -8,21 +8,21 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 )
 
 type CollectionHandler struct {
 	doc        documentinterface.Document
-	coll       databaseinterface.DocumentContainer
+	coll       doccontainerinterface.DocumentContainer
 	docFactory documentinterface.DocumentFactory
 }
 
-func NewCollectionHandler(coll databaseinterface.DocumentContainer) *CollectionHandler {
+func NewCollectionHandler(coll doccontainerinterface.DocumentContainer) *CollectionHandler {
 	return &CollectionHandler{coll: coll}
 }
 
-func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.Request, prevPath string) {
+func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var jsonMessage []byte
 	var err error
@@ -73,11 +73,11 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 			return
 		} else {
 			// TO-DO: Create a new collection and add it to appropriate document.
-			db := router.dbfactory.CreateDatabase()
+			coll := collhandler.coll
 			//db.NewServeMux(name, router.handleDB)
-			router.odb.AddDatabase(name, db)
+			collhandler.doc.AddCollection(name, coll)
 
-			jsonMessage, err = json.Marshal(map[string]string{"uri": prevPath + r.URL.Path})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value("fullPath").(string)})
 			if err != nil {
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
@@ -86,13 +86,13 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 			status = http.StatusCreated
 		}
 	case http.MethodGet:
-		var db databaseinterface.Database
-		db = router.odb.GetDatabase(name)
-		if db == nil {
+		var coll doccontainerinterface.DocumentContainer
+		coll = collhandler.coll
+		if coll == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
-			jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) //Get all documents from the database.
+			jsonMessage, err = json.Marshal(coll.GetAllDocuments(w)) //Get all documents from the database.
 			if err != nil {
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
