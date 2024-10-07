@@ -19,8 +19,8 @@ type DatabaseHandler struct {
 	docFactory documentinterface.DocumentFactory
 }
 
-func NewDatabaseHandler(db doccontainerinterface.DocumentContainer, docFact documentinterface.DocumentFactory) *DatabaseHandler {
-	return &DatabaseHandler{db: db, docFactory: docFact}
+func NewDatabaseHandler(owldb odbInterface.OwlDB, db doccontainerinterface.DocumentContainer, docFact documentinterface.DocumentFactory) *DatabaseHandler {
+	return &DatabaseHandler{owldb: owldb, db: db, docFactory: docFact}
 }
 
 func (db *DatabaseHandler) NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {

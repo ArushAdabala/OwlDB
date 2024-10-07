@@ -101,7 +101,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 			db = router.dbfactory.CreateDatabase()
 		}
 	}
-	dbHandler := NewDatabaseHandler(db, router.docfactory)
+	dbHandler := NewDatabaseHandler(router.odb, db, router.docfactory)
 	dbHandler.HandleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
 }
 

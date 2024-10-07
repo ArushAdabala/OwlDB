@@ -18,8 +18,8 @@ type CollectionHandler struct {
 	docFactory documentinterface.DocumentFactory
 }
 
-func NewCollectionHandler(coll doccontainerinterface.DocumentContainer) *CollectionHandler {
-	return &CollectionHandler{coll: coll}
+func NewCollectionHandler(doc documentinterface.Document, coll doccontainerinterface.DocumentContainer, docFact documentinterface.DocumentFactory) *CollectionHandler {
+	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact}
 }
 
 func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.Request) {
