@@ -1,11 +1,11 @@
-package database
+package docContainer
 
 import (
 	"encoding/json"
 	"net/http"
 	"sync"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 )
@@ -15,6 +15,13 @@ type Database struct {
 	mu   sync.Mutex
 	docs map[string]documentinterface.Document
 	mux  *http.ServeMux
+}
+
+// A map of documents.
+type Collection struct {
+	mu   sync.Mutex
+	docs map[string]documentinterface.Document
+	//mux  *http.ServeMux
 }
 
 // Adds a new document to a database.
@@ -105,10 +112,10 @@ func NewFactory() *dbFactory {
 }
 
 // Creates and returns a new database instance.
-func (f dbFactory) CreateDatabase() databaseinterface.Database {
-	newodb := Database{
+func (f dbFactory) CreateDatabase() doccontainerinterface.DocumentContainer {
+	newdb := Database{
 		docs: make(map[string]documentinterface.Document),
 	}
 
-	return newodb
+	return newdb
 }

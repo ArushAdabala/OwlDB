@@ -10,15 +10,17 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
 type DatabaseHandler struct {
-	db         databaseinterface.Database
+	owldb      odbInterface.OwlDB
+	db         databaseinterface.DocumentContainer
 	docFactory documentinterface.DocumentFactory
 }
 
-func NewDatabaseHandler(db databaseinterface.Database) *DatabaseHandler {
-	return &DatabaseHandler{db: db}
+func NewDatabaseHandler(db databaseinterface.DocumentContainer, docFact documentinterface.DocumentFactory) *DatabaseHandler {
+	return &DatabaseHandler{db: db, docFactory: docFact}
 }
 
 func (db *DatabaseHandler) NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
@@ -73,14 +75,13 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 	slog.Info("Database is end of the path, so processing it now")
 	switch r.Method {
 	case http.MethodPut:
-		if router.odb.GetDatabase(name) != nil {
+		if dbhandler.owldb.GetDatabase(name) != nil {
 			http.Error(w, fmt.Sprintf(`"unable to create database %s: exists"`, name), http.StatusBadRequest)
 			return
 		} else {
-			// Create a new database and add it to OwlDB.
-			db := router.dbfactory.CreateDatabase()
+			// Add the created database to OwlDB.
 			//db.NewServeMux(name, router.handleDB)
-			router.odb.AddDatabase(name, db)
+			dbhandler.owldb.AddDatabase(name, dbhandler.db)
 
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value("fullPath").(string)})
 			if err != nil {
@@ -91,8 +92,8 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			status = http.StatusCreated
 		}
 	case http.MethodGet:
-		var db databaseinterface.Database
-		db = router.odb.GetDatabase(name)
+		var db databaseinterface.DocumentContainer
+		db = dbhandler.owldb.GetDatabase(name)
 		if db == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return

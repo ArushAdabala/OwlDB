@@ -13,7 +13,8 @@ import (
 )
 
 type DocumentHandler struct {
-	doc documentinterface.Document
+	container databaseinterface.DocumentContainer
+	doc       documentinterface.Document
 }
 
 func NewDocumentHandler(doc documentinterface.Document) *DocumentHandler {
@@ -31,7 +32,7 @@ func (doc *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
 	if len(splitPath) > 3 { // need to send off to appropriate place
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+cntname+"/"+name) // should start with slash
 
-		router.handleColl(w, r) // document will only be followed by collection
+		.HandleColl(w, r) // document will only be followed by collection
 		return
 	}
 

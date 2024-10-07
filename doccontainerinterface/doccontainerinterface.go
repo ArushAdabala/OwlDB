@@ -1,4 +1,4 @@
-package databaseinterface
+package doccontainerinterface
 
 import (
 	"net/http"
@@ -7,7 +7,7 @@ import (
 )
 
 // Defines methods for requests regarding documents.
-type Database interface { // can this be a document container instead? such that database and collection can both be of this type? but that is inheritance
+type DocumentContainer interface { // can this be a document container instead? such that database and collection can both be of this type? but that is inheritance
 	AddDocument(name string, doc documentinterface.Document)
 	GetDocument(w http.ResponseWriter, name string) map[string]any
 	GetDocObject(name string) documentinterface.Document
@@ -16,7 +16,11 @@ type Database interface { // can this be a document container instead? such that
 
 // Defines methods for creating a new database.
 type DatabaseFactory interface {
-	CreateDatabase() Database
+	CreateDatabase() DocumentContainer
+}
+
+type CollectionFactory interface {
+	CreateCollection() DocumentContainer
 }
 
 type DatabaseHTTP interface {

@@ -11,12 +11,12 @@ import (
 // OwlDB structure containing a map of databases.
 type OwlDB struct {
 	mu  sync.Mutex
-	dbs map[string]databaseinterface.Database
+	dbs map[string]databaseinterface.DocumentContainer
 	mux *http.ServeMux
 }
 
 // Adds a new database to OwlDB.
-func (odb OwlDB) AddDatabase(name string, db databaseinterface.Database) {
+func (odb OwlDB) AddDatabase(name string, db databaseinterface.DocumentContainer) {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
 
@@ -24,7 +24,7 @@ func (odb OwlDB) AddDatabase(name string, db databaseinterface.Database) {
 }
 
 // Gets a database from OwlDB.
-func (odb OwlDB) GetDatabase(name string) databaseinterface.Database {
+func (odb OwlDB) GetDatabase(name string) databaseinterface.DocumentContainer {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
 
@@ -44,7 +44,7 @@ func NewFactory() *odbFactory {
 // Creates and returns a new OwlDB instance.
 func (f odbFactory) CreateOwlDB() odbInterface.OwlDB {
 	newodb := OwlDB{
-		dbs: make(map[string]databaseinterface.Database),
+		dbs: make(map[string]databaseinterface.DocumentContainer),
 		mux: http.NewServeMux(),
 	}
 
