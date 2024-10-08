@@ -51,7 +51,7 @@ func (coll *Collection) GetDocument(w http.ResponseWriter, name string) map[stri
 	var jsonVal jsondata.JSONValue
 	err := json.Unmarshal(doc.GetContent(), &jsonVal)
 	if err != nil {
-		slog.Error("Errored in the middle of unmarshalling for getting all documents")
+		slog.Error("Errored in the middle of unmarshalling for getting all documents", "error", err.Error())
 		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return nil
 	}
@@ -78,6 +78,7 @@ func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []map[string]any 
 		var jsonVal jsondata.JSONValue
 		err := json.Unmarshal(document.GetContent(), &jsonVal)
 		if err != nil {
+			slog.Error("Errored in the middle of unmarshalling a document's contents", "docname", docName, "error", err.Error())
 			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 			return nil
 		}

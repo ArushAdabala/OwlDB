@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -51,7 +52,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				// Read the request body.
 				slog.Info("Need to handle creating a new document")
 				body, err := io.ReadAll(r.Body)
-				slog.Info("This is the document body in handleDB", "docbody", body)
+				slog.Info("This is the document body in handleDB", "docbody", body, "body length", len(body))
 				if err != nil {
 					http.Error(w, `"unable to read body"`, http.StatusBadRequest)
 					return
@@ -66,8 +67,10 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}
-				doc = dbhandler.docFactory.CreateDocument(body)
-				slog.Info("Creating a nonexistent document", "docname", docname, "doc is still nil", doc == nil)
+				// maybe strip single quotes from body
+				strippedBody := bytes.Trim(body, "'")
+				doc = dbhandler.docFactory.CreateDocument(strippedBody)
+				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}
 		dochandler := NewDocumentHandler(dbhandler.db, doc, structures.NewCollFactory())
@@ -94,6 +97,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
+				slog.Error("Errored while marshalling path for database PUT request", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
@@ -110,7 +114,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 		} else {
 			jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) // Get all documents from the database.
 			if err != nil {
-				slog.Error("Errored while marshalling the results of get all documents")
+				slog.Error("Errored while marshalling the results of get all documents", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}

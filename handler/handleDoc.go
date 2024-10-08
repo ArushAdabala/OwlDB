@@ -69,6 +69,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			// Marshal the document's path.
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
+				slog.Error("Errored while marshalling document's path", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
@@ -93,6 +94,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			} else {
 				jsonMessage, err = json.Marshal(document)
 				if err != nil {
+					slog.Error("Errored while marshalling document in document GET request", "error", err.Error())
 					http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 					return
 				}

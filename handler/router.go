@@ -113,26 +113,3 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 	panic("not implemented")
 }
-
-// func (router *Router) createDBForPut(next *http.Handler) http.Handler {
-// 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-// 		if r.Method == http.MethodPut {
-// 			splitPath := strings.Split(r.URL.Path, "/")
-// 			dbname := splitPath[1]
-// 			db := router.odb.GetDatabase(dbname)
-// 			if db == nil && len(splitPath) == 3 && splitPath[2] == "" {
-// 				db = router.dbfactory.CreateDatabase()
-// 				router.odb.AddDatabase(dbname, db)
-
-// 				jsonMessage, err := json.Marshal(map[string]string{"uri": r.Context().Value("fullPath").(string)})
-// 				if err != nil {
-// 					http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-// 					return
-// 				}
-
-// 				w.WriteHeader(http.StatusCreated)
-// 				w.Write(jsonMessage)
-// 			}
-// 		}
-// 	})
-// }

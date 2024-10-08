@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -58,8 +59,9 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}
-				doc = collhandler.docFactory.CreateDocument(body)
-				slog.Info("Creating a nonexistent document", "docname", docname, "doc is still nil", doc == nil)
+				strippedBody := bytes.Trim(body, "'")
+				doc = collhandler.docFactory.CreateDocument(strippedBody)
+				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}
 		dochandler := NewDocumentHandler(collhandler.coll, doc, structures.NewCollFactory())
@@ -82,6 +84,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
+				slog.Error("Errored while marshalling collection's path in a PUT request", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
@@ -97,6 +100,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		} else {
 			jsonMessage, err = json.Marshal(coll.GetAllDocuments(w)) //Get all documents from the database.
 			if err != nil {
+				slog.Error("Errored while marshalling all document's on a collection GET request", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}

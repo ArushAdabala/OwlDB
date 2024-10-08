@@ -51,6 +51,7 @@ func (db *Database) GetDocument(w http.ResponseWriter, name string) map[string]a
 	var jsonVal jsondata.JSONValue
 	err := json.Unmarshal(doc.GetContent(), &jsonVal)
 	if err != nil {
+		slog.Error("Errored while unmarshalling a single document", "doc contents", doc.GetContent(), "error", err.Error())
 		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return nil
 	}
@@ -75,7 +76,7 @@ func (db *Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
 	doclist := make([]map[string]any, 0)
 	for docName, document := range db.docs {
 		var jsonVal jsondata.JSONValue
-		slog.Info("The contents of the document existence: ", "doc contents", string(document.GetContent()))
+		slog.Info("The contents of the document existence: ", "doc contents", string(document.GetContent()), "reg contents", document.GetContent())
 		err := json.Unmarshal(document.GetContent(), &jsonVal)
 		if err != nil {
 			slog.Error("Errored in the middle of unmarshalling for getting all documents", "jsonval contents", jsonVal, "error", err.Error())
