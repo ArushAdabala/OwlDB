@@ -60,7 +60,10 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 					return
 				}
 				strippedBody := bytes.Trim(body, "'")
-				doc = collhandler.docFactory.CreateDocument(strippedBody)
+				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
+				fullPath = strings.Replace(fullPath, "/", "*", 2)
+				returnPath := fullPath[strings.Index(fullPath, "/"):]
+				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}

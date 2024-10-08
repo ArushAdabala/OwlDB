@@ -45,8 +45,6 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			if len(splitPath) > 3 && splitPath[3] != "" { // wants to do something with future colls/docs
 				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: still technically incorrect, i fear that errors are recursive as well
 				return
-			} else if len(splitPath) > 3 && splitPath[3] == "" { // malformed request
-
 			} else if len(splitPath) == 3 {
 				// Handle creating a new document.
 				// Read the request body.
@@ -69,7 +67,10 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				}
 				// maybe strip single quotes from body
 				strippedBody := bytes.Trim(body, "'")
-				doc = dbhandler.docFactory.CreateDocument(strippedBody)
+				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
+				fullPath = strings.Replace(fullPath, "/", "*", 2)
+				returnPath := fullPath[strings.Index(fullPath, "/"):]
+				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}

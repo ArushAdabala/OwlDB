@@ -13,7 +13,8 @@ type Document struct {
 	content  []byte
 	metadata metadata
 	//mux      *http.ServeMux
-	colls map[string]interfaces.DocumentContainer
+	colls      map[string]interfaces.DocumentContainer
+	returnPath string // This is the path that is returned when making a GET request where documents are returned.
 }
 
 type metadata struct {
@@ -63,6 +64,13 @@ func (doc *Document) GetLastModifiedAt() int {
 	return doc.metadata.lastModifiedAt
 }
 
+func (doc *Document) GetReturnPath() string {
+	doc.mu.Lock()
+	defer doc.mu.Unlock()
+
+	return doc.returnPath
+}
+
 func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -88,7 +96,7 @@ func NewDocFactory() *docFactory {
 }
 
 // Creates and returns a new document instance.
-func (f docFactory) CreateDocument(content []byte) interfaces.Document {
+func (f docFactory) CreateDocument(content []byte, returnPath string) interfaces.Document {
 	newDoc := Document{
 		content: content,
 		metadata: metadata{
@@ -98,7 +106,8 @@ func (f docFactory) CreateDocument(content []byte) interfaces.Document {
 			lastModifiedAt: int(time.Now().Unix()),
 		},
 		//mux:   http.NewServeMux(),
-		colls: make(map[string]interfaces.DocumentContainer),
+		colls:      make(map[string]interfaces.DocumentContainer),
+		returnPath: returnPath,
 	}
 	return &newDoc
 }

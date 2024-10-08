@@ -57,7 +57,7 @@ func (coll *Collection) GetDocument(w http.ResponseWriter, name string) map[stri
 	}
 
 	return map[string]any{
-		"path": "/" + name,
+		"path": doc.GetReturnPath(),
 		"doc":  jsonVal,
 		"meta": map[string]any{
 			"createdBy":      doc.GetCreatedBy(),
@@ -84,7 +84,7 @@ func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []map[string]any 
 		}
 
 		doclist = append(doclist, map[string]any{
-			"path": "/" + docName,
+			"path": document.GetReturnPath(),
 			"doc":  jsonVal,
 			"meta": map[string]any{
 				"CreatedBy":      document.GetCreatedBy(),

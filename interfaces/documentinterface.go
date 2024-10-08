@@ -11,13 +11,14 @@ type Document interface {
 	GetCreatedAt() int
 	GetLastModifiedBy() string
 	GetLastModifiedAt() int
+	GetReturnPath() string
 	GetCollection(name string) DocumentContainer
 	AddCollection(name string, coll DocumentContainer)
 }
 
 // Defines the method to create a new document.
 type DocumentFactory interface {
-	CreateDocument(content []byte) Document
+	CreateDocument(content []byte, returnPath string) Document
 }
 
 type DocumentHTTP interface {
