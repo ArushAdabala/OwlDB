@@ -103,10 +103,10 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 			if r.Method == http.MethodGet { // get request on nonexistent database
 				http.Error(w, `"not found"`, http.StatusNotFound)
 				return
-			} else if splitPath[len(splitPath)-1] == "" { // trying to do something with collection in a non-existent database
+			} else if splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to do something with collection in a non-existent database
 				http.Error(w, `"unable to create collection: not found"`, http.StatusNotFound)
 				return
-			} else if splitPath[len(splitPath)-1] != "" {
+			} else if splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut {
 				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 				return
 			}

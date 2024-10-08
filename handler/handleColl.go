@@ -36,11 +36,12 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		doc := collhandler.coll.GetDocObject(docname)
 		slog.Info("Checking if document is nil", "docname", docname, "doc is nil", doc == nil)
 		if doc == nil {
-			if len(splitPath) > 3 && splitPath[3] != "" { // wants to do something with future colls/docs
+			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to do something with future colls/docs
 				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: still technically incorrect, i fear that errors are recursive as well
 				return
-			} else if len(splitPath) > 3 && splitPath[3] == "" { // malformed request
-
+			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
+				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
+				return
 			} else if len(splitPath) == 3 {
 				// Handle creating a new document.
 				// Read the request body.

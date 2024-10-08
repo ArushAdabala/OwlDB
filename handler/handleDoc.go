@@ -36,10 +36,10 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			if len(splitPath) >= 4 && r.Method == http.MethodGet { // get request on a collection or document
 				http.Error(w, fmt.Sprintf(`"unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
 				return
-			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] != "" {
+			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut {
 				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 				return
-			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] == "" {
+			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut {
 				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
 				return
 			} else if len(splitPath) == 4 && splitPath[3] == "" {
