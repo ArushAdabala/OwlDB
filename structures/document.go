@@ -1,4 +1,4 @@
-package document
+package structures
 
 import (
 	"fmt"
@@ -27,7 +27,7 @@ type metadata struct {
 }
 
 // Gets a document's content.
-func (doc Document) GetContent() []byte {
+func (doc *Document) GetContent() []byte {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
@@ -35,7 +35,7 @@ func (doc Document) GetContent() []byte {
 }
 
 // Gets the user who created the document.
-func (doc Document) GetCreatedBy() string {
+func (doc *Document) GetCreatedBy() string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
@@ -43,7 +43,7 @@ func (doc Document) GetCreatedBy() string {
 }
 
 // Gets the timestamp of when the document was created.
-func (doc Document) GetCreatedAt() int {
+func (doc *Document) GetCreatedAt() int {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
@@ -51,7 +51,7 @@ func (doc Document) GetCreatedAt() int {
 }
 
 // Gets the user who last modified the document.
-func (doc Document) GetLastModifiedBy() string {
+func (doc *Document) GetLastModifiedBy() string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
@@ -59,21 +59,21 @@ func (doc Document) GetLastModifiedBy() string {
 }
 
 // Gets the timestamp of when the document was last modified.
-func (doc Document) GetLastModifiedAt() int {
+func (doc *Document) GetLastModifiedAt() int {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
 	return doc.metadata.lastModifiedAt
 }
 
-func (doc Document) GetCollection(name string) doccontainerinterface.DocumentContainer {
+func (doc *Document) GetCollection(name string) doccontainerinterface.DocumentContainer {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
 	return doc.colls[name]
 }
 
-func (doc Document) AddCollection(name string, coll doccontainerinterface.DocumentContainer) {
+func (doc *Document) AddCollection(name string, coll doccontainerinterface.DocumentContainer) {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
@@ -85,7 +85,7 @@ type docFactory struct {
 }
 
 // Creates and returns new instance of docFactory.
-func NewFactory() *docFactory {
+func NewDocFactory() *docFactory {
 	odbf := &docFactory{}
 	return odbf
 }
@@ -102,10 +102,10 @@ func (f docFactory) CreateDocument(content []byte) documentinterface.Document {
 		},
 		mux: http.NewServeMux(),
 	}
-	return newDoc
+	return &newDoc
 }
 
-func (doc Document) NewServeMux(name string, docfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
+func (doc *Document) NewServeMux(name string, docfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
 	doc.mux = http.NewServeMux()
 	doc.mux.HandleFunc(fmt.Sprintf("/%s/", name), docfunc) // before could be a database or collection
 	return doc.mux

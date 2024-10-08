@@ -6,8 +6,14 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 )
 
+// Reference to relevant methods of Document interface to prevent import cycles while hiding irrelevant logic
+// type Document interface {
+// 	AddCollection(name string, coll DocumentContainer)
+// 	GetCollection(name string) DocumentContainer
+// }
+
 // Defines methods for requests regarding documents.
-type DocumentContainer interface { // can this be a document container instead? such that database and collection can both be of this type? but that is inheritance
+type DocumentContainer interface {
 	AddDocument(name string, doc documentinterface.Document)
 	GetDocument(w http.ResponseWriter, name string) map[string]any
 	GetDocObject(name string) documentinterface.Document

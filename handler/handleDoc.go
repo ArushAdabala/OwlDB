@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/structures"
 )
 
 type DocumentHandler struct {
@@ -33,7 +33,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	if len(splitPath) > 3 { // need to send off to appropriate place
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+cntname+"/"+name) // should start with slash
 		coll := dochandler.doc.GetCollection(name)
-		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory())
+		collhandler := NewCollectionHandler(dochandler.doc, coll, structures.NewDocFactory())
 		collhandler.HandleColl(w, r) // document will only be followed by collection
 		return
 	}

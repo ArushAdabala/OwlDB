@@ -4,19 +4,19 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
 // OwlDB structure containing a map of databases.
 type OwlDB struct {
 	mu  sync.Mutex
-	dbs map[string]databaseinterface.DocumentContainer
+	dbs map[string]doccontainerinterface.DocumentContainer
 	mux *http.ServeMux
 }
 
 // Adds a new database to OwlDB.
-func (odb OwlDB) AddDatabase(name string, db databaseinterface.DocumentContainer) {
+func (odb OwlDB) AddDatabase(name string, db doccontainerinterface.DocumentContainer) {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
 
@@ -24,7 +24,7 @@ func (odb OwlDB) AddDatabase(name string, db databaseinterface.DocumentContainer
 }
 
 // Gets a database from OwlDB.
-func (odb OwlDB) GetDatabase(name string) databaseinterface.DocumentContainer {
+func (odb OwlDB) GetDatabase(name string) doccontainerinterface.DocumentContainer {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
 
@@ -44,7 +44,7 @@ func NewFactory() *odbFactory {
 // Creates and returns a new OwlDB instance.
 func (f odbFactory) CreateOwlDB() odbInterface.OwlDB {
 	newodb := OwlDB{
-		dbs: make(map[string]databaseinterface.DocumentContainer),
+		dbs: make(map[string]doccontainerinterface.DocumentContainer),
 		mux: http.NewServeMux(),
 	}
 

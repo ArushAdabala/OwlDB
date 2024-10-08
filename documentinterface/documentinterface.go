@@ -17,6 +17,11 @@ type Document interface {
 	AddCollection(name string, coll doccontainerinterface.DocumentContainer)
 }
 
+//	type CollectionMethods interface {
+//		GetCollection(name string) doccontainerinterface.DocumentContainer
+//		AddCollection(name string, coll doccontainerinterface.DocumentContainer)
+//	}
+//
 // Defines the method to create a new document.
 type DocumentFactory interface {
 	CreateDocument(content []byte) Document
