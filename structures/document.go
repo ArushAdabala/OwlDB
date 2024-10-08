@@ -99,7 +99,8 @@ func (f docFactory) CreateDocument(content []byte) interfaces.Document {
 			lastModifiedBy: "default",
 			lastModifiedAt: int(time.Now().Unix()),
 		},
-		mux: http.NewServeMux(),
+		mux:   http.NewServeMux(),
+		colls: make(map[string]interfaces.DocumentContainer),
 	}
 	return &newDoc
 }

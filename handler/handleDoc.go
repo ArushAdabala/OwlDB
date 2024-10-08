@@ -3,7 +3,6 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,12 +12,13 @@ import (
 )
 
 type DocumentHandler struct {
-	container interfaces.DocumentContainer
-	doc       interfaces.Document
+	container   interfaces.DocumentContainer
+	doc         interfaces.Document
+	collFactory interfaces.CollectionFactory
 }
 
-func NewDocumentHandler(doc interfaces.Document) *DocumentHandler {
-	return &DocumentHandler{doc: doc}
+func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory) *DocumentHandler {
+	return &DocumentHandler{container: container, doc: doc, collFactory: collFact}
 }
 
 func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
@@ -27,12 +27,19 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	var err error
 	slog.Info("Handling document now")
 	splitPath := strings.Split(r.URL.Path, "/")
-	cntname := splitPath[1]
-	name := splitPath[2]
-	if len(splitPath) > 3 { // need to send off to appropriate place
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+cntname+"/"+name) // should start with slash
-		coll := dochandler.doc.GetCollection(name)
+	docname := splitPath[1]
+	if len(splitPath) > 2 && splitPath[2] != "" { // collection following document in path
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+docname) // should start with slash
+		collname := splitPath[2]
+		coll := dochandler.doc.GetCollection(collname)
+		if coll == nil {
+			if len(splitPath) == 4 && splitPath[3] == "" {
+				coll = dochandler.collFactory.CreateCollection()
+				slog.Info("Creating a nonexistent collection", "collname", coll, "coll is still nil", coll == nil)
+			}
+		}
 		collhandler := NewCollectionHandler(dochandler.doc, coll, structures.NewDocFactory())
+		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.HandleColl(w, r) // document will only be followed by collection
 		return
 	}
@@ -41,23 +48,6 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	switch r.Method {
 	case http.MethodPut:
 		// Handle creating a new document.
-		// Read the request body.
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, `"unable to read body"`, http.StatusBadRequest)
-			return
-		}
-
-		if body == nil {
-			http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
-			return
-		}
-
-		if len(body) == 0 {
-			http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
-			return
-		}
-
 		// Get the database, create a new document, and add the document to the database.
 		// TO-DO: Need to have a way to check for the collection if don't use serve mux per object way
 		container := dochandler.container
@@ -66,15 +56,18 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			return
 		} else {
 			existed := false
-			if container.GetDocument(w, name) != nil {
+			if container.GetDocument(w, docname) != nil {
 				existed = true
 			}
 			doc := dochandler.doc
-			//doc.NewServeMux(name, router.handleDoc)
-			container.AddDocument(name, doc)
+			//doc.NewServeMux(docname, router.handleDoc)
+			ok := container.AddDocument(docname, doc)
+			if !ok {
+				slog.Error("Did not properly add document", "docname", docname, "doc is not nil", doc != nil)
+			}
 
 			// Marshal the document's path.
-			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value("fullPath").(string)})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
@@ -92,9 +85,9 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
-			document := container.GetDocument(w, name)
+			document := container.GetDocument(w, docname)
 			if document == nil {
-				msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, name)
+				msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname)
 				http.Error(w, msg, http.StatusNotFound)
 				return
 			} else {

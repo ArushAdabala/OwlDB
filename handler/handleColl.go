@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/structures"
 )
 
 type CollectionHandler struct {
@@ -27,14 +28,15 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 	var err error
 	slog.Info("Handling collection now")
 	splitPath := strings.Split(r.URL.Path, "/")
-	name := splitPath[1]
-	if len(splitPath) > 3 && splitPath[3] != "" {
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+name) // should start with slash
-		slog.Info("Sending to handle document")
-		doc := collhandler.coll.GetDocObject(splitPath[2])
+	collname := splitPath[1]
+	if len(splitPath) >= 3 && splitPath[2] != "" { // document following collection in path
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname) // should start with slash
+		docname := splitPath[2]
+		doc := collhandler.coll.GetDocObject(docname)
+		slog.Info("Checking if document is nil", "docname", docname, "doc is nil", doc == nil)
 		if doc == nil {
 			if len(splitPath) > 3 && splitPath[3] != "" { // wants to do something with future colls/docs
-				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, splitPath[2]), http.StatusNotFound) // TO-DO: still technically incorrect, i fear that errors are recursive as well
+				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: still technically incorrect, i fear that errors are recursive as well
 				return
 			} else if len(splitPath) > 3 && splitPath[3] == "" { // malformed request
 
@@ -56,27 +58,29 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}
-				collhandler.docFactory.CreateDocument(body)
+				doc = collhandler.docFactory.CreateDocument(body)
+				slog.Info("Creating a nonexistent document", "docname", docname, "doc is still nil", doc == nil)
 			}
 		}
-		dochandler := NewDocumentHandler(doc)
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+name)
+		dochandler := NewDocumentHandler(collhandler.coll, doc, structures.NewCollFactory())
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
+		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)
 		return
 	}
 	slog.Info("Collection is end of the path, so processing it now")
 	switch r.Method {
 	case http.MethodPut:
-		if collhandler.doc.GetCollection(name) != nil { // TO-DO: need to get the collection from the appropriate document actually
-			http.Error(w, fmt.Sprintf(`"unable to create collection %s: exists"`, name), http.StatusBadRequest)
+		if collhandler.doc.GetCollection(collname) != nil { // TO-DO: need to get the collection from the appropriate document actually
+			http.Error(w, fmt.Sprintf(`"unable to create collection %s: exists"`, collname), http.StatusBadRequest)
 			return
 		} else {
 			// TO-DO: Create a new collection and add it to appropriate document.
 			coll := collhandler.coll
 			//db.NewServeMux(name, router.handleDB)
-			collhandler.doc.AddCollection(name, coll)
+			collhandler.doc.AddCollection(collname, coll)
 
-			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value("fullPath").(string)})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return

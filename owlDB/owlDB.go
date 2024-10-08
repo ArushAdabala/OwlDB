@@ -16,15 +16,16 @@ type OwlDB struct {
 }
 
 // Adds a new database to OwlDB.
-func (odb OwlDB) AddDatabase(name string, db interfaces.DocumentContainer) {
+func (odb *OwlDB) AddDatabase(name string, db interfaces.DocumentContainer) bool {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
 
 	odb.dbs[name] = db
+	return odb.dbs[name] != nil
 }
 
 // Gets a database from OwlDB.
-func (odb OwlDB) GetDatabase(name string) interfaces.DocumentContainer {
+func (odb *OwlDB) GetDatabase(name string) interfaces.DocumentContainer {
 	odb.mu.Lock()
 	defer odb.mu.Unlock()
 
@@ -48,10 +49,10 @@ func (f odbFactory) CreateOwlDB() odbInterface.OwlDB {
 		mux: http.NewServeMux(),
 	}
 
-	return newodb
+	return &newodb
 }
 
-func (odb OwlDB) NewServeMux(routeFunc, authFunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
+func (odb *OwlDB) NewServeMux(routeFunc, authFunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
 	odb.mux = http.NewServeMux()
 	odb.mux.HandleFunc("/v1/", routeFunc)
 	odb.mux.HandleFunc("/auth", authFunc)

@@ -26,6 +26,8 @@ type Router struct {
 type Auth struct {
 }
 
+type ContextFullPath string
+
 // Initializes a new Router with input factories and returns a HTTP handler.
 func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFactory, docfactory interfaces.DocumentFactory) http.Handler {
 	odb := odbfactory.CreateOwlDB()
@@ -85,22 +87,26 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	// else see if name of next section is a document or collection in db and pass to that one
 	// if it is a name, but doesn't already exist, should create new based off ending slash
 	// db := router.odb.GetDatabase(splitPath[2]) only need this line if each thing will have its own mux
-	r.WithContext(context.WithValue(r.Context(), "fullPath", r.URL.Path))
+	r = r.WithContext(context.WithValue(r.Context(), ContextFullPath("fullPath"), r.URL.Path))
 	r.URL.Path = strings.TrimPrefix(r.URL.Path, "/v1")
 
 	slog.Info("Sent to handle database")
 	splitPath := strings.Split(r.URL.Path, "/")
 	dbname := splitPath[1]
 	db := router.odb.GetDatabase(dbname)
+	slog.Info("This database's existence: ", "dbname", dbname, "db exists", db != nil)
 	if db == nil {
 		if len(splitPath) >= 3 && splitPath[2] != "" { // trying to do something with docs/collections in a non-existent database
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
-		} else if len(splitPath) == 3 && splitPath[2] == "" {
+		} else if len(splitPath) == 2 {
 			db = router.dbfactory.CreateDatabase()
+			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
+
 		}
 	}
 	dbHandler := NewDatabaseHandler(router.odb, db, router.docfactory)
+	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
 	dbHandler.HandleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
 }
 

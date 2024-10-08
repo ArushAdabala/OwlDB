@@ -17,11 +17,12 @@ type Database struct {
 }
 
 // Adds a new document to a database.
-func (db *Database) AddDocument(name string, doc interfaces.Document) {
+func (db *Database) AddDocument(name string, doc interfaces.Document) bool {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
 	db.docs[name] = doc
+	return db.docs[name] != nil
 }
 
 func (db *Database) GetDocObject(name string) interfaces.Document {

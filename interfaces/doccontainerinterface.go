@@ -12,7 +12,7 @@ import (
 
 // Defines methods for requests regarding documents.
 type DocumentContainer interface {
-	AddDocument(name string, doc Document)
+	AddDocument(name string, doc Document) bool
 	GetDocument(w http.ResponseWriter, name string) map[string]any
 	GetDocObject(name string) Document
 	GetAllDocuments(w http.ResponseWriter) []map[string]any

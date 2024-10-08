@@ -10,6 +10,7 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/structures"
 )
 
 type DatabaseHandler struct {
@@ -34,20 +35,23 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 	var err error
 	slog.Info("Handling database now")
 	splitPath := strings.Split(r.URL.Path, "/")
-	name := splitPath[1]    // starts with slash so name is at index 1
+	dbname := splitPath[1]  // starts with slash so name is at index 1
 	if len(splitPath) > 2 { // database must be followed by document
-		slog.Info("Sending to handle document")
-		doc := dbhandler.db.GetDocObject(splitPath[2])
+		docname := splitPath[2]
+		doc := dbhandler.db.GetDocObject(docname)
+		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil)
 		if doc == nil {
 			if len(splitPath) > 3 && splitPath[3] != "" { // wants to do something with future colls/docs
-				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, splitPath[2]), http.StatusNotFound) // TO-DO: still technically incorrect, i fear that errors are recursive as well
+				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: still technically incorrect, i fear that errors are recursive as well
 				return
 			} else if len(splitPath) > 3 && splitPath[3] == "" { // malformed request
 
 			} else if len(splitPath) == 3 {
 				// Handle creating a new document.
 				// Read the request body.
+				slog.Info("Need to handle creating a new document")
 				body, err := io.ReadAll(r.Body)
+				slog.Info("This is the document body in handleDB", "docbody", body)
 				if err != nil {
 					http.Error(w, `"unable to read body"`, http.StatusBadRequest)
 					return
@@ -62,11 +66,13 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}
-				dbhandler.docFactory.CreateDocument(body)
+				doc = dbhandler.docFactory.CreateDocument(body)
+				slog.Info("Creating a nonexistent document", "docname", docname, "doc is still nil", doc == nil)
 			}
 		}
-		dochandler := NewDocumentHandler(doc)
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+name)
+		dochandler := NewDocumentHandler(dbhandler.db, doc, structures.NewCollFactory())
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
+		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)
 		return
 	}
@@ -74,15 +80,19 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 	slog.Info("Database is end of the path, so processing it now")
 	switch r.Method {
 	case http.MethodPut:
-		if dbhandler.owldb.GetDatabase(name) != nil {
-			http.Error(w, fmt.Sprintf(`"unable to create database %s: exists"`, name), http.StatusBadRequest)
+		if dbhandler.owldb.GetDatabase(dbname) != nil {
+			http.Error(w, fmt.Sprintf(`"unable to create database %s: exists"`, dbname), http.StatusBadRequest)
 			return
 		} else {
 			// Add the created database to OwlDB.
 			//db.NewServeMux(name, router.handleDB)
-			dbhandler.owldb.AddDatabase(name, dbhandler.db)
+			ok := dbhandler.owldb.AddDatabase(dbname, dbhandler.db)
+			if !ok {
+				slog.Error("Did not properly add database to owldb", "dbname", dbname, "db is nil", dbhandler.db == nil)
+				return
+			}
 
-			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value("fullPath").(string)})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
@@ -92,7 +102,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 		}
 	case http.MethodGet:
 		var db interfaces.DocumentContainer
-		db = dbhandler.owldb.GetDatabase(name)
+		db = dbhandler.owldb.GetDatabase(dbname)
 		if db == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return

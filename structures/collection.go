@@ -17,11 +17,12 @@ type Collection struct {
 }
 
 // Adds a new document to a database.
-func (coll *Collection) AddDocument(name string, doc interfaces.Document) {
+func (coll *Collection) AddDocument(name string, doc interfaces.Document) bool {
 	coll.mu.Lock()
 	defer coll.mu.Unlock()
 
 	coll.docs[name] = doc
+	return coll.docs[name] != nil
 }
 
 func (coll *Collection) GetDocObject(name string) interfaces.Document {
