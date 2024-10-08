@@ -28,12 +28,21 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	slog.Info("Handling document now")
 	splitPath := strings.Split(r.URL.Path, "/")
 	docname := splitPath[1]
-	if len(splitPath) > 2 && splitPath[2] != "" { // collection following document in path
+	if len(splitPath) > 3 && splitPath[2] != "" { // collection following document in path
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+docname) // should start with slash
 		collname := splitPath[2]
 		coll := dochandler.doc.GetCollection(collname)
 		if coll == nil {
-			if len(splitPath) == 4 && splitPath[3] == "" {
+			if len(splitPath) >= 4 && r.Method == http.MethodGet { // get request on a collection or document
+				http.Error(w, fmt.Sprintf(`"unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
+				return
+			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] != "" {
+				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+				return
+			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] == "" {
+				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
+				return
+			} else if len(splitPath) == 4 && splitPath[3] == "" {
 				coll = dochandler.collFactory.CreateCollection()
 				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
 			}

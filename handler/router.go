@@ -75,6 +75,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 
 	// Not working again, no response from server as though it's not even processing it as a path to send anywhere
 	// Actually, this is working on swagger which is weird but okay!
+	slog.Info("This path", "contains double slashes", strings.Contains(r.URL.Path, "//"))
 	if strings.Contains(r.URL.Path, "//") && !strings.Contains(r.URL.Path, "///") { // handle double slashes in request
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
