@@ -2,6 +2,7 @@ package structures
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"sync"
 
@@ -13,7 +14,7 @@ import (
 type Database struct {
 	mu   sync.Mutex
 	docs map[string]interfaces.Document
-	mux  *http.ServeMux
+	//mux  *http.ServeMux
 }
 
 // Adds a new document to a database.
@@ -74,8 +75,10 @@ func (db *Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
 	doclist := make([]map[string]any, 0)
 	for docName, document := range db.docs {
 		var jsonVal jsondata.JSONValue
+		slog.Info("The contents of the document existence: ", "doc contents", string(document.GetContent()))
 		err := json.Unmarshal(document.GetContent(), &jsonVal)
 		if err != nil {
+			slog.Error("Errored in the middle of unmarshalling for getting all documents", "jsonval contents", jsonVal, "error", err.Error())
 			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 			return nil
 		}

@@ -90,7 +90,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	r = r.WithContext(context.WithValue(r.Context(), ContextFullPath("fullPath"), r.URL.Path))
 	r.URL.Path = strings.TrimPrefix(r.URL.Path, "/v1")
 
-	slog.Info("Sent to handle database")
+	slog.Info("Going to send to handle database")
 	splitPath := strings.Split(r.URL.Path, "/")
 	dbname := splitPath[1]
 	db := router.odb.GetDatabase(dbname)

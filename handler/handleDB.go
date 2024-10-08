@@ -35,8 +35,8 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 	var err error
 	slog.Info("Handling database now")
 	splitPath := strings.Split(r.URL.Path, "/")
-	dbname := splitPath[1]  // starts with slash so name is at index 1
-	if len(splitPath) > 2 { // database must be followed by document
+	dbname := splitPath[1]                        // starts with slash so name is at index 1
+	if len(splitPath) > 2 && splitPath[2] != "" { // database must be followed by document
 		docname := splitPath[2]
 		doc := dbhandler.db.GetDocObject(docname)
 		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil)
@@ -101,14 +101,16 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			status = http.StatusCreated
 		}
 	case http.MethodGet:
+		slog.Info("A get request has been made on this database", "dbname", dbname)
 		var db interfaces.DocumentContainer
 		db = dbhandler.owldb.GetDatabase(dbname)
 		if db == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
-			jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) //Get all documents from the database.
+			jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) // Get all documents from the database.
 			if err != nil {
+				slog.Error("Errored while marshalling the results of get all documents")
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}

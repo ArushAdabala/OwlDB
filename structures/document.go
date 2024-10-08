@@ -1,8 +1,6 @@
 package structures
 
 import (
-	"fmt"
-	"net/http"
 	"sync"
 	"time"
 
@@ -14,8 +12,8 @@ type Document struct {
 	mu       sync.Mutex
 	content  []byte
 	metadata metadata
-	mux      *http.ServeMux
-	colls    map[string]interfaces.DocumentContainer
+	//mux      *http.ServeMux
+	colls map[string]interfaces.DocumentContainer
 }
 
 type metadata struct {
@@ -99,14 +97,14 @@ func (f docFactory) CreateDocument(content []byte) interfaces.Document {
 			lastModifiedBy: "default",
 			lastModifiedAt: int(time.Now().Unix()),
 		},
-		mux:   http.NewServeMux(),
+		//mux:   http.NewServeMux(),
 		colls: make(map[string]interfaces.DocumentContainer),
 	}
 	return &newDoc
 }
 
-func (doc *Document) NewServeMux(name string, docfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
-	doc.mux = http.NewServeMux()
-	doc.mux.HandleFunc(fmt.Sprintf("/%s/", name), docfunc) // before could be a database or collection
-	return doc.mux
-}
+// func (doc *Document) NewServeMux(name string, docfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
+// 	doc.mux = http.NewServeMux()
+// 	doc.mux.HandleFunc(fmt.Sprintf("/%s/", name), docfunc) // before could be a database or collection
+// 	return doc.mux
+// }

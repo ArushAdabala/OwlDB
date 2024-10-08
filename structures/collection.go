@@ -2,6 +2,7 @@ package structures
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"sync"
 
@@ -50,6 +51,7 @@ func (coll *Collection) GetDocument(w http.ResponseWriter, name string) map[stri
 	var jsonVal jsondata.JSONValue
 	err := json.Unmarshal(doc.GetContent(), &jsonVal)
 	if err != nil {
+		slog.Error("Errored in the middle of unmarshalling for getting all documents")
 		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return nil
 	}

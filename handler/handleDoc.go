@@ -35,7 +35,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 		if coll == nil {
 			if len(splitPath) == 4 && splitPath[3] == "" {
 				coll = dochandler.collFactory.CreateCollection()
-				slog.Info("Creating a nonexistent collection", "collname", coll, "coll is still nil", coll == nil)
+				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
 			}
 		}
 		collhandler := NewCollectionHandler(dochandler.doc, coll, structures.NewDocFactory())
