@@ -1,9 +1,7 @@
-package doccontainerinterface
+package interfaces
 
 import (
 	"net/http"
-
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
 )
 
 // Reference to relevant methods of Document interface to prevent import cycles while hiding irrelevant logic
@@ -14,9 +12,9 @@ import (
 
 // Defines methods for requests regarding documents.
 type DocumentContainer interface {
-	AddDocument(name string, doc documentinterface.Document)
+	AddDocument(name string, doc Document)
 	GetDocument(w http.ResponseWriter, name string) map[string]any
-	GetDocObject(name string) documentinterface.Document
+	GetDocObject(name string) Document
 	GetAllDocuments(w http.ResponseWriter) []map[string]any
 }
 

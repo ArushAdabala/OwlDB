@@ -8,15 +8,15 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/docContainer"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/handler"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/owlDB"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/structures"
 )
 
 func main() {
 	odbfactory := owlDB.NewFactory()
-	dbfactory := docContainer.NewDBFactory()
-	docfactory := docContainer.NewDocFactory()
+	dbfactory := structures.NewDBFactory()
+	docfactory := structures.NewDocFactory()
 
 	handler := handler.New(odbfactory, dbfactory, docfactory)
 

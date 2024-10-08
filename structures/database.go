@@ -5,27 +5,26 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 )
 
 // A map of documents.
 type Database struct {
 	mu   sync.Mutex
-	docs map[string]documentinterface.Document
+	docs map[string]interfaces.Document
 	mux  *http.ServeMux
 }
 
 // Adds a new document to a database.
-func (db *Database) AddDocument(name string, doc documentinterface.Document) {
+func (db *Database) AddDocument(name string, doc interfaces.Document) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
 	db.docs[name] = doc
 }
 
-func (db *Database) GetDocObject(name string) documentinterface.Document {
+func (db *Database) GetDocObject(name string) interfaces.Document {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -105,9 +104,9 @@ func NewDBFactory() *dbFactory {
 }
 
 // Creates and returns a new database instance.
-func (f dbFactory) CreateDatabase() doccontainerinterface.DocumentContainer {
+func (f dbFactory) CreateDatabase() interfaces.DocumentContainer {
 	newdb := Database{
-		docs: make(map[string]documentinterface.Document),
+		docs: make(map[string]interfaces.Document),
 	}
 
 	return &newdb

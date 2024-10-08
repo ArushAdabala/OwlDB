@@ -1,9 +1,7 @@
-package documentinterface
+package interfaces
 
 import (
 	"net/http"
-
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
 )
 
 // Defines methods that a document must implement.
@@ -13,15 +11,10 @@ type Document interface {
 	GetCreatedAt() int
 	GetLastModifiedBy() string
 	GetLastModifiedAt() int
-	GetCollection(name string) doccontainerinterface.DocumentContainer
-	AddCollection(name string, coll doccontainerinterface.DocumentContainer)
+	GetCollection(name string) DocumentContainer
+	AddCollection(name string, coll DocumentContainer)
 }
 
-//	type CollectionMethods interface {
-//		GetCollection(name string) doccontainerinterface.DocumentContainer
-//		AddCollection(name string, coll doccontainerinterface.DocumentContainer)
-//	}
-//
 // Defines the method to create a new document.
 type DocumentFactory interface {
 	CreateDocument(content []byte) Document

@@ -6,8 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 )
 
 // A document containing content and metadata.
@@ -16,7 +15,7 @@ type Document struct {
 	content  []byte
 	metadata metadata
 	mux      *http.ServeMux
-	colls    map[string]doccontainerinterface.DocumentContainer
+	colls    map[string]interfaces.DocumentContainer
 }
 
 type metadata struct {
@@ -66,14 +65,14 @@ func (doc *Document) GetLastModifiedAt() int {
 	return doc.metadata.lastModifiedAt
 }
 
-func (doc *Document) GetCollection(name string) doccontainerinterface.DocumentContainer {
+func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
 	return doc.colls[name]
 }
 
-func (doc *Document) AddCollection(name string, coll doccontainerinterface.DocumentContainer) {
+func (doc *Document) AddCollection(name string, coll interfaces.DocumentContainer) {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
 
@@ -91,7 +90,7 @@ func NewDocFactory() *docFactory {
 }
 
 // Creates and returns a new document instance.
-func (f docFactory) CreateDocument(content []byte) documentinterface.Document {
+func (f docFactory) CreateDocument(content []byte) interfaces.Document {
 	newDoc := Document{
 		content: content,
 		metadata: metadata{

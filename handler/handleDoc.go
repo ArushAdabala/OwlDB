@@ -8,17 +8,16 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/structures"
 )
 
 type DocumentHandler struct {
-	container doccontainerinterface.DocumentContainer
-	doc       documentinterface.Document
+	container interfaces.DocumentContainer
+	doc       interfaces.Document
 }
 
-func NewDocumentHandler(doc documentinterface.Document) *DocumentHandler {
+func NewDocumentHandler(doc interfaces.Document) *DocumentHandler {
 	return &DocumentHandler{doc: doc}
 }
 
@@ -87,7 +86,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	case http.MethodGet:
-		var container doccontainerinterface.DocumentContainer
+		var container interfaces.DocumentContainer
 		container = dochandler.container
 		if container == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)

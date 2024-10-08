@@ -8,17 +8,16 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 )
 
 type CollectionHandler struct {
-	doc        documentinterface.Document
-	coll       doccontainerinterface.DocumentContainer
-	docFactory documentinterface.DocumentFactory
+	doc        interfaces.Document
+	coll       interfaces.DocumentContainer
+	docFactory interfaces.DocumentFactory
 }
 
-func NewCollectionHandler(doc documentinterface.Document, coll doccontainerinterface.DocumentContainer, docFact documentinterface.DocumentFactory) *CollectionHandler {
+func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentContainer, docFact interfaces.DocumentFactory) *CollectionHandler {
 	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact}
 }
 
@@ -86,7 +85,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 			status = http.StatusCreated
 		}
 	case http.MethodGet:
-		var coll doccontainerinterface.DocumentContainer
+		var coll interfaces.DocumentContainer
 		coll = collhandler.coll
 		if coll == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)

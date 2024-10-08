@@ -5,27 +5,26 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/doccontainerinterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 )
 
 // A map of documents.
 type Collection struct {
 	mu   sync.Mutex
-	docs map[string]documentinterface.Document
+	docs map[string]interfaces.Document
 	//mux  *http.ServeMux
 }
 
 // Adds a new document to a database.
-func (coll *Collection) AddDocument(name string, doc documentinterface.Document) {
+func (coll *Collection) AddDocument(name string, doc interfaces.Document) {
 	coll.mu.Lock()
 	defer coll.mu.Unlock()
 
 	coll.docs[name] = doc
 }
 
-func (coll *Collection) GetDocObject(name string) documentinterface.Document {
+func (coll *Collection) GetDocObject(name string) interfaces.Document {
 	coll.mu.Lock()
 	defer coll.mu.Unlock()
 
@@ -101,9 +100,9 @@ func NewCollFactory() *collFactory {
 	return &collFactory{}
 }
 
-func (f collFactory) CreateCollection() doccontainerinterface.DocumentContainer {
+func (f collFactory) CreateCollection() interfaces.DocumentContainer {
 	newcoll := Collection{
-		docs: make(map[string]documentinterface.Document),
+		docs: make(map[string]interfaces.Document),
 	}
 
 	return &newcoll
