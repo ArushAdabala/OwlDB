@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
@@ -96,13 +97,21 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	db := router.odb.GetDatabase(dbname)
 	slog.Info("This database's existence: ", "dbname", dbname, "db exists", db != nil)
 	if db == nil {
-		if len(splitPath) >= 3 && splitPath[2] != "" { // trying to do something with docs/collections in a non-existent database
-			http.Error(w, `"not found"`, http.StatusNotFound)
-			return
+		slog.Info("Handling a nil database", "split path length", strconv.Itoa(len(splitPath)))
+		if len(splitPath) >= 3 {
+			if r.Method == http.MethodGet { // get request on nonexistent database
+				http.Error(w, `"not found"`, http.StatusNotFound)
+				return
+			} else if splitPath[len(splitPath)-1] == "" { // trying to do something with collection in a non-existent database
+				http.Error(w, `"unable to create collection: not found"`, http.StatusNotFound)
+				return
+			} else if splitPath[len(splitPath)-1] != "" {
+				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+				return
+			}
 		} else if len(splitPath) == 2 {
 			db = router.dbfactory.CreateDatabase()
 			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
-
 		}
 	}
 	dbHandler := NewDatabaseHandler(router.odb, db, router.docfactory)
