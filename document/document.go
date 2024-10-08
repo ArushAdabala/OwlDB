@@ -1,4 +1,4 @@
-package structures
+package document
 
 import (
 	"sync"

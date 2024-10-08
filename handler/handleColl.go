@@ -1,3 +1,5 @@
+// Package handler implements functions for handling the request path and passing responsibility
+// to the create handler: handleColl, handleDB, or handleDoc.
 package handler
 
 import (
@@ -9,33 +11,49 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/structures"
 )
 
+// A CollectionHandler is a container of the current collection being operated on, the document
+// containing the current collection, and a document factory for creating a new document as needed.
+// CollectionHandler should only be instantiated inside of HandleDoc, and then HandleColl will
+// operate on the CollectionHandler.
 type CollectionHandler struct {
 	doc        interfaces.Document
 	coll       interfaces.DocumentContainer
 	docFactory interfaces.DocumentFactory
 }
 
+// NewCollectionHandler creates a pointer to a new CollectionHandler with all of its fields initialized
+// and returns that CollectionHandler to the caller. None of the parameters passed should be nil.
 func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentContainer, docFact interfaces.DocumentFactory) *CollectionHandler {
 	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact}
 }
 
+// HandleColl is a handler function which handles requests on collections, or passes on responsibility
+// to the document that follows the collection in the path. The url path should be of the structure
+// /{collname}/... where the collection is the first item in the path after a leading slash.
 func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.Request) {
+
+	// Variables for writing the request response
 	var status int
 	var jsonMessage []byte
 	var err error
+
 	slog.Info("Handling collection now")
+
+	// Getting the collection name from the path
 	splitPath := strings.Split(r.URL.Path, "/")
 	collname := splitPath[1]
-	if len(splitPath) >= 3 && splitPath[2] != "" { // document following collection in path
-		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname) // should start with slash
+
+	// Check if the collection is not the stopping place of the request, and pass on responsibilities
+	if len(splitPath) >= 3 && splitPath[2] != "" { // A document follows the collection in the path
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname) // URL paths should start with slash
 		docname := splitPath[2]
 		doc := collhandler.coll.GetDocObject(docname)
 		slog.Info("Checking if document is nil", "docname", docname, "doc is nil", doc == nil)
-		if doc == nil {
+		if doc == nil { // This is either an error stopping place, or the document is being created
 			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to do something with future colls/docs
 				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: still technically incorrect, i fear that errors are recursive as well
 				return
@@ -60,6 +78,8 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}
+
+				// This sets the path which is returned on GET requests containing this document
 				strippedBody := bytes.Trim(body, "'")
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
@@ -68,12 +88,13 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}
-		dochandler := NewDocumentHandler(collhandler.coll, doc, structures.NewCollFactory())
+		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewCollFactory())
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)
 		return
 	}
+
 	slog.Info("Collection is end of the path, so processing it now")
 	switch r.Method {
 	case http.MethodPut:

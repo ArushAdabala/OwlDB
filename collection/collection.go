@@ -1,4 +1,4 @@
-package structures
+package collection
 
 import (
 	"encoding/json"
@@ -11,26 +11,26 @@ import (
 )
 
 // A map of documents.
-type Database struct {
+type Collection struct {
 	mu   sync.Mutex
 	docs map[string]interfaces.Document
 	//mux  *http.ServeMux
 }
 
 // Adds a new document to a database.
-func (db *Database) AddDocument(name string, doc interfaces.Document) bool {
-	db.mu.Lock()
-	defer db.mu.Unlock()
+func (coll *Collection) AddDocument(name string, doc interfaces.Document) bool {
+	coll.mu.Lock()
+	defer coll.mu.Unlock()
 
-	db.docs[name] = doc
-	return db.docs[name] != nil
+	coll.docs[name] = doc
+	return coll.docs[name] != nil
 }
 
-func (db *Database) GetDocObject(name string) interfaces.Document {
-	db.mu.Lock()
-	defer db.mu.Unlock()
+func (coll *Collection) GetDocObject(name string) interfaces.Document {
+	coll.mu.Lock()
+	defer coll.mu.Unlock()
 
-	doc, ok := db.docs[name]
+	doc, ok := coll.docs[name]
 	if !ok {
 		return nil
 	}
@@ -39,11 +39,11 @@ func (db *Database) GetDocObject(name string) interfaces.Document {
 }
 
 // Gets a document from a database.
-func (db *Database) GetDocument(w http.ResponseWriter, name string) map[string]any {
-	db.mu.Lock()
-	defer db.mu.Unlock()
+func (coll *Collection) GetDocument(w http.ResponseWriter, name string) map[string]any {
+	coll.mu.Lock()
+	defer coll.mu.Unlock()
 
-	doc, ok := db.docs[name]
+	doc, ok := coll.docs[name]
 	if !ok {
 		return nil
 	}
@@ -51,7 +51,7 @@ func (db *Database) GetDocument(w http.ResponseWriter, name string) map[string]a
 	var jsonVal jsondata.JSONValue
 	err := json.Unmarshal(doc.GetContent(), &jsonVal)
 	if err != nil {
-		slog.Error("Errored while unmarshalling a single document", "doc contents", doc.GetContent(), "error", err.Error())
+		slog.Error("Errored in the middle of unmarshalling for getting all documents", "error", err.Error())
 		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return nil
 	}
@@ -69,17 +69,16 @@ func (db *Database) GetDocument(w http.ResponseWriter, name string) map[string]a
 }
 
 // Gets all documents from a database.
-func (db *Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
-	db.mu.Lock()
-	defer db.mu.Unlock()
+func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []map[string]any {
+	coll.mu.Lock()
+	defer coll.mu.Unlock()
 
 	doclist := make([]map[string]any, 0)
-	for _, document := range db.docs {
+	for docName, document := range coll.docs {
 		var jsonVal jsondata.JSONValue
-		slog.Info("The contents of the document existence: ", "doc contents", string(document.GetContent()), "reg contents", document.GetContent())
 		err := json.Unmarshal(document.GetContent(), &jsonVal)
 		if err != nil {
-			slog.Error("Errored in the middle of unmarshalling for getting all documents", "jsonval contents", jsonVal, "error", err.Error())
+			slog.Error("Errored in the middle of unmarshalling a document's contents", "docname", docName, "error", err.Error())
 			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 			return nil
 		}
@@ -98,21 +97,17 @@ func (db *Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
 	return doclist
 }
 
-// Factory for making database instances.
-type dbFactory struct {
+type collFactory struct {
 }
 
-// Creates and returns a new instance of dbFactory.
-func NewDBFactory() *dbFactory {
-	dbf := &dbFactory{}
-	return dbf
+func NewCollFactory() *collFactory {
+	return &collFactory{}
 }
 
-// Creates and returns a new database instance.
-func (f dbFactory) CreateDatabase() interfaces.DocumentContainer {
-	newdb := Database{
+func (f collFactory) CreateCollection() interfaces.DocumentContainer {
+	newcoll := Collection{
 		docs: make(map[string]interfaces.Document),
 	}
 
-	return &newdb
+	return &newcoll
 }

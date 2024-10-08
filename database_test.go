@@ -7,10 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/database"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/handler"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/owlDB"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/structures"
 )
 
 type putResponse struct {
@@ -20,7 +21,7 @@ type putResponse struct {
 type documentResponse map[string]any
 
 func TestDatabaseCreation(t *testing.T) {
-	handler := handler.New(owlDB.NewFactory(), structures.NewDBFactory(), structures.NewDocFactory())
+	handler := handler.New(owlDB.NewFactory(), database.NewDBFactory(), document.NewDocFactory())
 
 	// Create a new database
 	req := httptest.NewRequest("PUT", "/v1/group50", strings.NewReader(`test database`))
@@ -58,7 +59,7 @@ func TestDatabaseCreation(t *testing.T) {
 
 // Tests that trying to create a database which has already been created fails
 func TestDatabaseCreationFail(t *testing.T) {
-	handler := handler.New(owlDB.NewFactory(), structures.NewDBFactory(), structures.NewDocFactory())
+	handler := handler.New(owlDB.NewFactory(), database.NewDBFactory(), document.NewDocFactory())
 
 	// Create a new database
 	req := httptest.NewRequest("PUT", "/v1/group50", strings.NewReader(`test database`))
@@ -118,7 +119,7 @@ func TestDatabaseCreationFail(t *testing.T) {
 
 // Tests that calling PUT on a database and document and then calling GET on the document passes
 func TestDatabaseGet(t *testing.T) {
-	handler := handler.New(owlDB.NewFactory(), structures.NewDBFactory(), structures.NewDocFactory())
+	handler := handler.New(owlDB.NewFactory(), database.NewDBFactory(), document.NewDocFactory())
 
 	// Create a new database
 	req := httptest.NewRequest("PUT", "/v1/group50", strings.NewReader(`test database`))

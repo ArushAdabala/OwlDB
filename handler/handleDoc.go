@@ -1,3 +1,5 @@
+// Package handler implements functions for handling the request path and passing responsibility
+// to the create handler: handleColl, handleDB, or handleDoc.
 package handler
 
 import (
@@ -7,10 +9,14 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/structures"
 )
 
+// A DocumentHandler is a container of the current document being operated on, the structure
+// containing it, and a collection factory for creating a new collection as needed.
+// DocumentHandler should only be instantiated inside of HandleColl or HandleDB, and then HandleDoc will
+// operate on the DocumentHandler.
 type DocumentHandler struct {
 	container   interfaces.DocumentContainer
 	doc         interfaces.Document
@@ -47,7 +53,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
 			}
 		}
-		collhandler := NewCollectionHandler(dochandler.doc, coll, structures.NewDocFactory())
+		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewDocFactory())
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.HandleColl(w, r) // document will only be followed by collection
 		return

@@ -27,7 +27,7 @@ type CollectionFactory interface {
 	CreateCollection() DocumentContainer
 }
 
-type DatabaseHTTP interface {
-	NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux
-	HandleDB(w http.ResponseWriter, r *http.Request)
-}
+// type DatabaseHTTP interface {
+// 	NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux
+// 	HandleDB(w http.ResponseWriter, r *http.Request)
+// }

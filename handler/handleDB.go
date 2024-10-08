@@ -1,3 +1,5 @@
+// Package handler implements functions for handling the request path and passing responsibility
+// to the create handler: handleColl, handleDB, or handleDoc.
 package handler
 
 import (
@@ -9,11 +11,15 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/structures"
 )
 
+// A DatabaseHandler is a container of the current database being operated on, the overarching
+// owldb structure, and a document factory for creating a new document as needed.
+// DatabaseHandler should only be instantiated inside of route, and then HandleDB will
+// operate on the DatabaseHandler.
 type DatabaseHandler struct {
 	owldb      odbInterface.OwlDB
 	db         interfaces.DocumentContainer
@@ -77,7 +83,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}
-		dochandler := NewDocumentHandler(dbhandler.db, doc, structures.NewCollFactory())
+		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewCollFactory())
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)
