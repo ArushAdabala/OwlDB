@@ -11,12 +11,6 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
-const (
-	DATABASE   = 0
-	DOCUMENT   = 1
-	COLLECTION = 2
-)
-
 // Holds the OwlDB instance factories to create database and document.
 type Router struct {
 	odb        odbInterface.OwlDB
@@ -42,15 +36,6 @@ func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFact
 
 	auth := &Auth{}
 
-	// Create a ServeMux to handle HTTP requests.
-	// mux := http.NewServeMux()
-	// mux.HandleFunc("/v1/", router.route)
-	// mux.HandleFunc("/auth", router.handleAuth)
-
-	// dbmux := http.NewServeMux()
-	// dbmux.HandleFunc("/{database}", router.handleDB)
-	// mux.Handle("/v1/", http.StripPrefix("/v1", dbmux))
-
 	return odb.NewServeMux(router.route, auth.handleAuth)
 }
 
@@ -69,12 +54,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
 	slog.Info("Headers have been set")
-	//var jsonMessage []byte // JSON data response.
-	//var status int         // HTTP status code.
-	//var err error
 
-	// Not working again, no response from server as though it's not even processing it as a path to send anywhere
-	// Actually, this is working on swagger which is weird but okay!
 	slog.Info("This path", "contains double slashes", strings.Contains(r.URL.Path, "//"))
 	if strings.Contains(r.URL.Path, "//") && !strings.Contains(r.URL.Path, "///") { // handle double slashes in request
 		w.Header().Set("Access-Control-Allow-Origin", "*")

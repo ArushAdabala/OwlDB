@@ -88,7 +88,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}
-		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewCollFactory())
+		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory())
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)

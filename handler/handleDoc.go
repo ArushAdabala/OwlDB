@@ -53,7 +53,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
 			}
 		}
-		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewDocFactory())
+		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory())
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.HandleColl(w, r) // document will only be followed by collection
 		return
@@ -64,7 +64,6 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	case http.MethodPut:
 		// Handle creating a new document.
 		// Get the database, create a new document, and add the document to the database.
-		// TO-DO: Need to have a way to check for the collection if don't use serve mux per object way
 		container := dochandler.container
 		if container == nil {
 			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)

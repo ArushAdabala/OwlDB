@@ -14,7 +14,6 @@ import (
 type Collection struct {
 	mu   sync.Mutex
 	docs map[string]interfaces.Document
-	//mux  *http.ServeMux
 }
 
 // Adds a new document to a database.
@@ -100,7 +99,7 @@ func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []map[string]any 
 type collFactory struct {
 }
 
-func NewCollFactory() *collFactory {
+func NewFactory() *collFactory {
 	return &collFactory{}
 }
 

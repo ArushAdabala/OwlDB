@@ -16,8 +16,8 @@ import (
 
 func main() {
 	odbfactory := owlDB.NewFactory()
-	dbfactory := database.NewDBFactory()
-	docfactory := document.NewDocFactory()
+	dbfactory := database.NewFactory()
+	docfactory := document.NewFactory()
 
 	handler := handler.New(odbfactory, dbfactory, docfactory)
 
