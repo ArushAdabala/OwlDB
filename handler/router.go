@@ -13,12 +13,6 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
-const (
-	DATABASE   = 0
-	DOCUMENT   = 1
-	COLLECTION = 2
-)
-
 // Holds the OwlDB instance factories to create database and document.
 type Router struct {
 	odb        odbInterface.OwlDB
