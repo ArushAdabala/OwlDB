@@ -1,0 +1,143 @@
+// Package handler implements functions for handling the request path and passing responsibility
+// to the create handler: handleColl, handleDB, or handleDoc.
+package handler
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
+)
+
+// A DatabaseHandler is a container of the current database being operated on, the overarching
+// owldb structure, and a document factory for creating a new document as needed.
+// DatabaseHandler should only be instantiated inside of route, and then HandleDB will
+// operate on the DatabaseHandler.
+type DatabaseHandler struct {
+	owldb      odbInterface.OwlDB
+	db         interfaces.DocumentContainer
+	docFactory interfaces.DocumentFactory
+}
+
+func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, docFact interfaces.DocumentFactory) *DatabaseHandler {
+	return &DatabaseHandler{owldb: owldb, db: db, docFactory: docFact}
+}
+
+func (db *DatabaseHandler) NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc(fmt.Sprintf("/%s/", name), dbfunc) // not sure if this self invocation is what we want
+	return mux
+}
+
+func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Request) {
+	var status int
+	var jsonMessage []byte
+	var err error
+	slog.Info("Handling database now")
+	splitPath := strings.Split(r.URL.Path, "/")
+	dbname := splitPath[1]                        // starts with slash so name is at index 1
+	if len(splitPath) > 2 && splitPath[2] != "" { // database must be followed by document
+		docname := splitPath[2]
+		doc := dbhandler.db.GetDocObject(docname)
+		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil)
+		if doc == nil {
+			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to get a doc or docs in a collection
+				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: are errors recursive as well
+				return
+			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
+				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
+				return
+			} else if len(splitPath) == 3 {
+				// Handle creating a new document.
+				// Read the request body.
+				slog.Info("Need to handle creating a new document")
+				body, err := io.ReadAll(r.Body)
+				slog.Info("This is the document body in handleDB", "docbody", body, "body length", len(body))
+				if err != nil {
+					http.Error(w, `"unable to read body"`, http.StatusBadRequest)
+					return
+				}
+
+				if body == nil {
+					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
+					return
+				}
+
+				if len(body) == 0 {
+					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
+					return
+				}
+				// maybe strip single quotes from body
+				strippedBody := bytes.Trim(body, "'")
+				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
+				fullPath = strings.TrimPrefix(fullPath, "/v1/")
+				returnPath := fullPath[strings.Index(fullPath, "/"):]
+				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath)
+				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
+			}
+		}
+		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewCollFactory())
+		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
+		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
+		dochandler.HandleDoc(w, r)
+		return
+	}
+
+	slog.Info("Database is end of the path, so processing it now")
+	switch r.Method {
+	case http.MethodPut:
+		if dbhandler.owldb.GetDatabase(dbname) != nil {
+			http.Error(w, fmt.Sprintf(`"unable to create database %s: exists"`, dbname), http.StatusBadRequest)
+			return
+		} else {
+			// Add the created database to OwlDB.
+			//db.NewServeMux(name, router.handleDB)
+			ok := dbhandler.owldb.AddDatabase(dbname, dbhandler.db)
+			if !ok {
+				slog.Error("Did not properly add database to owldb", "dbname", dbname, "db is nil", dbhandler.db == nil)
+				return
+			}
+
+			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
+			if err != nil {
+				slog.Error("Errored while marshalling path for database PUT request", "error", err.Error())
+				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+				return
+			}
+
+			status = http.StatusCreated
+		}
+	case http.MethodGet:
+		slog.Info("A get request has been made on this database", "dbname", dbname)
+		var db interfaces.DocumentContainer
+		db = dbhandler.owldb.GetDatabase(dbname)
+		if db == nil {
+			http.Error(w, `"not found"`, http.StatusNotFound)
+			return
+		} else {
+			jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) // Get all documents from the database.
+			if err != nil {
+				slog.Error("Errored while marshalling the results of get all documents", "error", err.Error())
+				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+				return
+			}
+			status = http.StatusOK
+		}
+	case http.MethodPost:
+	case http.MethodDelete:
+	default:
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	// Send a Created status response and the JSON data response.
+	w.WriteHeader(status)
+	w.Write(jsonMessage)
+}

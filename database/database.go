@@ -2,30 +2,44 @@ package database
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"sync"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/databaseinterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/documentinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 )
 
 // A map of documents.
 type Database struct {
 	mu   sync.Mutex
-	docs map[string]documentinterface.Document
+	docs map[string]interfaces.Document
+	//mux  *http.ServeMux
 }
 
 // Adds a new document to a database.
-func (db Database) AddDocument(name string, doc documentinterface.Document) {
+func (db *Database) AddDocument(name string, doc interfaces.Document) bool {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
 	db.docs[name] = doc
+	return db.docs[name] != nil
+}
+
+func (db *Database) GetDocObject(name string) interfaces.Document {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+
+	doc, ok := db.docs[name]
+	if !ok {
+		return nil
+	}
+
+	return doc
 }
 
 // Gets a document from a database.
-func (db Database) GetDocument(w http.ResponseWriter, name string) map[string]any {
+func (db *Database) GetDocument(w http.ResponseWriter, name string) map[string]any {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -37,38 +51,41 @@ func (db Database) GetDocument(w http.ResponseWriter, name string) map[string]an
 	var jsonVal jsondata.JSONValue
 	err := json.Unmarshal(doc.GetContent(), &jsonVal)
 	if err != nil {
+		slog.Error("Errored while unmarshalling a single document", "doc contents", doc.GetContent(), "error", err.Error())
 		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return nil
 	}
 
 	return map[string]any{
-		"path": "/" + name,
+		"path": doc.GetReturnPath(),
 		"doc":  jsonVal,
 		"meta": map[string]any{
-			"CreatedBy":      doc.GetCreatedBy(),
-			"CreatedAt":      doc.GetCreatedAt(),
-			"LastModifiedBy": doc.GetLastModifiedBy(),
-			"LastModifiedAt": doc.GetLastModifiedAt(),
+			"createdBy":      doc.GetCreatedBy(),
+			"createdAt":      doc.GetCreatedAt(),
+			"lastModifiedBy": doc.GetLastModifiedBy(),
+			"lastModifiedAt": doc.GetLastModifiedAt(),
 		},
 	}
 }
 
 // Gets all documents from a database.
-func (db Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
+func (db *Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
 	doclist := make([]map[string]any, 0)
-	for docName, document := range db.docs {
+	for _, document := range db.docs {
 		var jsonVal jsondata.JSONValue
+		slog.Info("The contents of the document existence: ", "doc contents", string(document.GetContent()), "reg contents", document.GetContent())
 		err := json.Unmarshal(document.GetContent(), &jsonVal)
 		if err != nil {
+			slog.Error("Errored in the middle of unmarshalling for getting all documents", "jsonval contents", jsonVal, "error", err.Error())
 			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 			return nil
 		}
 
 		doclist = append(doclist, map[string]any{
-			"path": "/" + docName,
+			"path": document.GetReturnPath(),
 			"doc":  jsonVal,
 			"meta": map[string]any{
 				"CreatedBy":      document.GetCreatedBy(),
@@ -86,15 +103,16 @@ type dbFactory struct {
 }
 
 // Creates and returns a new instance of dbFactory.
-func NewFactory() *dbFactory {
-	odbf := &dbFactory{}
-	return odbf
+func NewDBFactory() *dbFactory {
+	dbf := &dbFactory{}
+	return dbf
 }
 
 // Creates and returns a new database instance.
-func (f dbFactory) CreateDatabase() databaseinterface.Database {
-	newodb := Database{
-		docs: make(map[string]documentinterface.Document),
+func (f dbFactory) CreateDatabase() interfaces.DocumentContainer {
+	newdb := Database{
+		docs: make(map[string]interfaces.Document),
 	}
-	return newodb
+
+	return &newdb
 }

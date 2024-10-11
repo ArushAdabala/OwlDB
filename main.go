@@ -16,8 +16,8 @@ import (
 
 func main() {
 	odbfactory := owlDB.NewFactory()
-	dbfactory := database.NewFactory()
-	docfactory := document.NewFactory()
+	dbfactory := database.NewDBFactory()
+	docfactory := document.NewDocFactory()
 
 	handler := handler.New(odbfactory, dbfactory, docfactory)
 
@@ -31,8 +31,6 @@ func main() {
 		slog.Info("no token")
 	}
 	flag.Parse()
-
-	slog.Info("we are gonna show you the reg path2")
 
 	server := http.Server{
 		Addr:    ":" + *portNum,
