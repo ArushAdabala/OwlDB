@@ -9,10 +9,9 @@ import (
 
 // A document containing content and metadata.
 type Document struct {
-	mu       sync.Mutex
-	content  []byte
-	metadata metadata
-	//mux      *http.ServeMux
+	mu         sync.Mutex
+	content    []byte
+	metadata   metadata
 	colls      map[string]interfaces.DocumentContainer
 	returnPath string // This is the path that is returned when making a GET request where documents are returned.
 }
@@ -90,7 +89,7 @@ type docFactory struct {
 }
 
 // Creates and returns new instance of docFactory.
-func NewDocFactory() *docFactory {
+func NewFactory() *docFactory {
 	odbf := &docFactory{}
 	return odbf
 }
@@ -105,7 +104,6 @@ func (f docFactory) CreateDocument(content []byte, returnPath string) interfaces
 			lastModifiedBy: "default",
 			lastModifiedAt: int(time.Now().Unix()),
 		},
-		//mux:   http.NewServeMux(),
 		colls:      make(map[string]interfaces.DocumentContainer),
 		returnPath: returnPath,
 	}

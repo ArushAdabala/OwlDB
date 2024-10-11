@@ -14,7 +14,6 @@ import (
 type Database struct {
 	mu   sync.Mutex
 	docs map[string]interfaces.Document
-	//mux  *http.ServeMux
 }
 
 // Adds a new document to a database.
@@ -103,7 +102,7 @@ type dbFactory struct {
 }
 
 // Creates and returns a new instance of dbFactory.
-func NewDBFactory() *dbFactory {
+func NewFactory() *dbFactory {
 	dbf := &dbFactory{}
 	return dbf
 }
