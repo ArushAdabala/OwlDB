@@ -1,3 +1,5 @@
+// Package document implements the document interface functions on the document
+// structure.
 package document
 
 import (
@@ -7,7 +9,8 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 )
 
-// A document containing content and metadata.
+// A Document consists of its JSON content, the unalterable metadata, and its
+// associated collections.
 type Document struct {
 	mu         sync.Mutex
 	content    []byte
@@ -16,6 +19,8 @@ type Document struct {
 	returnPath string // This is the path that is returned when making a GET request where documents are returned.
 }
 
+// metadata is the data which is set upon a document's creation, and always
+// remains part of that document.
 type metadata struct {
 	createdBy      string
 	createdAt      int
@@ -23,7 +28,7 @@ type metadata struct {
 	lastModifiedAt int
 }
 
-// Gets a document's content.
+// GetContent gets a document's content.
 func (doc *Document) GetContent() []byte {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -31,7 +36,7 @@ func (doc *Document) GetContent() []byte {
 	return doc.content
 }
 
-// Gets the user who created the document.
+// GetCreatedBy gets the user who created the document.
 func (doc *Document) GetCreatedBy() string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -39,7 +44,7 @@ func (doc *Document) GetCreatedBy() string {
 	return doc.metadata.createdBy
 }
 
-// Gets the timestamp of when the document was created.
+// GetCreatedAt gets the timestamp of when the document was created.
 func (doc *Document) GetCreatedAt() int {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -47,7 +52,7 @@ func (doc *Document) GetCreatedAt() int {
 	return doc.metadata.createdAt
 }
 
-// Gets the user who last modified the document.
+// GetLastModifiedBy gets the user who last modified the document.
 func (doc *Document) GetLastModifiedBy() string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -55,7 +60,7 @@ func (doc *Document) GetLastModifiedBy() string {
 	return doc.metadata.lastModifiedBy
 }
 
-// Gets the timestamp of when the document was last modified.
+// GetLastModifiedAt gets the timestamp of when the document was last modified.
 func (doc *Document) GetLastModifiedAt() int {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -63,6 +68,7 @@ func (doc *Document) GetLastModifiedAt() int {
 	return doc.metadata.lastModifiedAt
 }
 
+// GetReturnPath gets the path which is part of the response on a GET request.
 func (doc *Document) GetReturnPath() string {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -70,6 +76,8 @@ func (doc *Document) GetReturnPath() string {
 	return doc.returnPath
 }
 
+// GetCollection gets the collection in the document's map of collections associated
+// with name.
 func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()
@@ -77,6 +85,7 @@ func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
 	return doc.colls[name]
 }
 
+// AddCollection adds coll to the document's map of collections associated with name.
 func (doc *Document) AddCollection(name string, coll interfaces.DocumentContainer) {
 	doc.mu.Lock()
 	defer doc.mu.Unlock()

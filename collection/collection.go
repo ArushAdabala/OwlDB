@@ -1,3 +1,5 @@
+// Package collection implements the doccontainerinterface functions on the collection
+// structure which is capable of containing and modifying internal documents.
 package collection
 
 import (
@@ -10,13 +12,14 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 )
 
-// A map of documents.
+// A Collection is a structure which contains a map of documents.
 type Collection struct {
 	mu   sync.Mutex
 	docs map[string]interfaces.Document
 }
 
-// Adds a new document to a database.
+// AddDocument adds a new document to the collection. If the document was not
+// properly added to the collection, it returns false.
 func (coll *Collection) AddDocument(name string, doc interfaces.Document) bool {
 	coll.mu.Lock()
 	defer coll.mu.Unlock()
@@ -25,6 +28,8 @@ func (coll *Collection) AddDocument(name string, doc interfaces.Document) bool {
 	return coll.docs[name] != nil
 }
 
+// GetDocObject returns the document object associated with name in
+// the collection. This is in contrast to GetDocument.
 func (coll *Collection) GetDocObject(name string) interfaces.Document {
 	coll.mu.Lock()
 	defer coll.mu.Unlock()
@@ -37,7 +42,8 @@ func (coll *Collection) GetDocObject(name string) interfaces.Document {
 	return doc
 }
 
-// Gets a document from a database.
+// GetDocument gets a document's contents from the collection, and returns the mapping which
+// should be marshalled and returned on a GET request. This is in contrast with GetDocObject.
 func (coll *Collection) GetDocument(w http.ResponseWriter, name string) map[string]any {
 	coll.mu.Lock()
 	defer coll.mu.Unlock()
@@ -67,7 +73,9 @@ func (coll *Collection) GetDocument(w http.ResponseWriter, name string) map[stri
 	}
 }
 
-// Gets all documents from a database.
+// GetAllDocuments gets all documents contained in the collection's contents. This
+// function's return value should be marshalled and returned to the caller of a GET request
+// on a collection.
 func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []map[string]any {
 	coll.mu.Lock()
 	defer coll.mu.Unlock()
@@ -96,13 +104,16 @@ func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []map[string]any 
 	return doclist
 }
 
+// A collFactory is a struct for creating new collections.
 type collFactory struct {
 }
 
+// NewFactory creates a new collection factory.
 func NewFactory() *collFactory {
 	return &collFactory{}
 }
 
+// CreateCollection creates a new collection with its document storage initialized.
 func (f collFactory) CreateCollection() interfaces.DocumentContainer {
 	newcoll := Collection{
 		docs: make(map[string]interfaces.Document),
