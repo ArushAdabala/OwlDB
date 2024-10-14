@@ -1,9 +1,7 @@
 package handler
 
 import (
-	"bytes"
 	"context"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -18,9 +16,6 @@ type Router struct {
 	odb        odbInterface.OwlDB
 	dbfactory  interfaces.DatabaseFactory
 	docfactory interfaces.DocumentFactory
-}
-
-type Auth struct {
 }
 
 type ContextFullPath string
@@ -101,68 +96,4 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	dbHandler := NewDatabaseHandler(router.odb, db, router.docfactory)
 	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
 	dbHandler.HandleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
-}
-
-func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Allow", "POST, DELETE")
-		w.Header().Set("Access-Control-Allow-Methods", "POST, DELETE")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-		w.WriteHeader(http.StatusOK)
-	}
-
-	// Header for all other requests
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Content-Type", "application/json")
-	slog.Info("Headers have been set")
-
-	switch r.Method {
-	case http.MethodPost:
-		loginBody, err := io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, `"unable to read body"`, http.StatusBadRequest)
-			return
-		}
-
-		if loginBody == nil {
-			http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
-			return
-		}
-
-		if len(loginBody) == 0 {
-			http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
-			return
-		}
-
-		loginBody = bytes.Trim(loginBody, "{}")
-		key, val, found := bytes.Cut(loginBody, []byte(":"))
-		if !found {
-			http.Error(w, "can't parse JSON.  Raw result:\"unable to parse body: invalid character '\"' after object key\"", http.StatusBadRequest)
-			return
-		}
-
-		// TO-DO: think this should be json visitor validated instead
-		if string(key) != "username" {
-			http.Error(w, `"unable to parse body: missing username"`, http.StatusBadRequest)
-			return
-		}
-
-		// will be changed :)
-		if string(val) == "" {
-			slog.Info("good")
-		}
-
-		// read from right after bracket until colon and make sure that is a string
-		// if not error
-		// if it is a string, read from colon to last bracket and make sure that is a string
-		// if it is, generate a random token for that username which will last for 1 hour
-
-		// if token is generated using -t flag, it should last for 24 hours
-	case http.MethodDelete:
-	default:
-		http.Error(w, `"Method not implemented"`, http.StatusForbidden)
-	}
-	panic("not implemented")
 }
