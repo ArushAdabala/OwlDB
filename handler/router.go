@@ -1,3 +1,5 @@
+// Package handler implements functions for handling the request path and passing responsibility
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
 package handler
 
 import (
@@ -9,29 +11,36 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertokeninterface"
 )
 
 // Holds the OwlDB instance factories to create database and document.
 type Router struct {
-	odb        odbInterface.OwlDB
-	dbfactory  interfaces.DatabaseFactory
-	docfactory interfaces.DocumentFactory
+	odb          odbInterface.OwlDB
+	dbfactory    interfaces.DatabaseFactory
+	docfactory   interfaces.DocumentFactory
+	usertokenmap usertokeninterface.TokenInterface
+	schemapath   string
 }
 
 type ContextFullPath string
 
 // Initializes a new Router with input factories and returns a HTTP handler.
-func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFactory, docfactory interfaces.DocumentFactory) http.Handler {
+func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFactory, docfactory interfaces.DocumentFactory, utm usertokeninterface.TokenInterface, schemapath string) http.Handler {
 	odb := odbfactory.CreateOwlDB()
 
 	// Initialize Router with the OwlDB instance and factories.
 	router := Router{
-		odb:        odb,
-		dbfactory:  dbfactory,
-		docfactory: docfactory,
+		odb:          odb,
+		dbfactory:    dbfactory,
+		docfactory:   docfactory,
+		usertokenmap: utm,
+		schemapath:   schemapath,
 	}
 
-	auth := &Auth{}
+	auth := &Auth{
+		usertokenmap: utm,
+	}
 
 	// Create a ServeMux to handle HTTP requests.
 	return odb.NewServeMux(router.route, auth.handleAuth)
@@ -60,6 +69,23 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		slog.Info("Provided path contains double slashes")
 		http.Error(w, "bad path: // not allowed", http.StatusBadRequest)
 		return
+	}
+
+	// Check that provided user has a token in the system
+	providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !router.usertokenmap.ContainsToken(providedtoken) {
+		http.Error(w, `"Missing or invalid bearer token"`, http.StatusUnauthorized)
+		return
+	}
+
+	// If it is a document PUT (or PATCH?) request, check the body of the request first
+	firstSplitPath := strings.Split(r.URL.Path, "/")
+	var body []byte
+	var ok bool
+	if !strings.HasSuffix(r.URL.Path, "/") && r.Method == http.MethodPut && len(firstSplitPath) > 3 {
+		if body, ok = docBodyCheck(w, r.Body, router.schemapath); !ok {
+			return
+		}
 	}
 
 	// start with database handling
@@ -93,7 +119,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
 		}
 	}
-	dbHandler := NewDatabaseHandler(router.odb, db, router.docfactory)
+	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory)
 	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
 	dbHandler.HandleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
 }

@@ -1,12 +1,11 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the create handler: handleColl, handleDB, or handleDoc.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
 package handler
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -23,11 +22,12 @@ import (
 type DatabaseHandler struct {
 	owldb      odbInterface.OwlDB
 	db         interfaces.DocumentContainer
+	body       []byte
 	docFactory interfaces.DocumentFactory
 }
 
-func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, docFact interfaces.DocumentFactory) *DatabaseHandler {
-	return &DatabaseHandler{owldb: owldb, db: db, docFactory: docFact}
+func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, body []byte, docFact interfaces.DocumentFactory) *DatabaseHandler {
+	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact}
 }
 
 func (db *DatabaseHandler) NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
@@ -58,12 +58,12 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				// Handle creating a new document.
 				// Read the request body.
 				slog.Info("Need to handle creating a new document")
-				body, err := io.ReadAll(r.Body)
+				body := dbhandler.body
 				slog.Info("This is the document body in handleDB", "docbody", body, "body length", len(body))
-				if err != nil {
-					http.Error(w, `"unable to read body"`, http.StatusBadRequest)
-					return
-				}
+				// if err != nil {
+				// 	http.Error(w, `"unable to read body"`, http.StatusBadRequest)
+				// 	return
+				// }
 
 				if body == nil {
 					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)

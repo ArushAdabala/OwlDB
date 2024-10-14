@@ -12,7 +12,7 @@ import (
 
 // A map of documents.
 type Database struct {
-	mu   sync.Mutex
+	mu   sync.Mutex // Control concurrent access.
 	docs map[string]interfaces.Document
 }
 

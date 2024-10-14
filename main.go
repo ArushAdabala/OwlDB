@@ -2,6 +2,7 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -12,25 +13,32 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/handler"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/owlDB"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertoken"
 )
 
 func main() {
 	odbfactory := owlDB.NewFactory()
 	dbfactory := database.NewFactory()
 	docfactory := document.NewFactory()
-
-	handler := handler.New(odbfactory, dbfactory, docfactory)
+	tokenfactory := usertoken.NewFactory()
 
 	var portNum = flag.String("p", "3318", "Port number flag")
-	var schemaFlag = flag.String("s", "", "JSON schema flag")
-	if *schemaFlag == "" {
-		slog.Info("no schema")
-	}
-	var tokenFlag = flag.String("t", "", "Bearer token flag")
-	if *tokenFlag == "" {
-		slog.Info("no token")
-	}
+	var schemaFile = flag.String("s", "", "JSON schema file")
+	var tokenFile = flag.String("t", "", "Bearer token file")
 	flag.Parse()
+
+	if *schemaFile == "" {
+		fmt.Println("Error: JSON schema file must be provided using the -s flag.")
+		os.Exit(1)
+	}
+
+	utm := tokenfactory.CreateUserTokenMap()
+	if *tokenFile != "" {
+		// add each token from file to utm
+		utm.AddFileToken(*tokenFile)
+	}
+
+	handler := handler.New(odbfactory, dbfactory, docfactory, utm, *schemaFile)
 
 	server := http.Server{
 		Addr:    ":" + *portNum,

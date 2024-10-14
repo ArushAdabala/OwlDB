@@ -90,8 +90,8 @@ type docFactory struct {
 
 // Creates and returns new instance of docFactory.
 func NewFactory() *docFactory {
-	odbf := &docFactory{}
-	return odbf
+	docf := &docFactory{}
+	return docf
 }
 
 // Creates and returns a new document instance.
@@ -109,9 +109,3 @@ func (f docFactory) CreateDocument(content []byte, returnPath string) interfaces
 	}
 	return &newDoc
 }
-
-// func (doc *Document) NewServeMux(name string, docfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
-// 	doc.mux = http.NewServeMux()
-// 	doc.mux.HandleFunc(fmt.Sprintf("/%s/", name), docfunc) // before could be a database or collection
-// 	return doc.mux
-// }
