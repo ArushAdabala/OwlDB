@@ -48,6 +48,7 @@ func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFact
 
 // Handle HTTP requests based on method and path length.
 func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at this point is the whole thing
+	slog.Info("This is the request header at the very start", "req header", r.Header)
 	if r.Method == http.MethodOptions {
 		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -56,7 +57,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 		w.WriteHeader(http.StatusOK)
 	}
-
+	slog.Info("Request header after options", "new req header", r.Header)
 	// Header for all other requests
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
@@ -73,11 +74,15 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 
 	// Check that provided user has a token in the system
 	providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	slog.Info("This is the header", "all header", r.Header)
+	slog.Info("This is the header associated with authorization", "auth header", r.Header.Get("Authorization"))
+	slog.Info("This is the provided token", "their token", providedtoken)
 	if !router.usertokenmap.ContainsToken(providedtoken) {
 		http.Error(w, `"Missing or invalid bearer token"`, http.StatusUnauthorized)
 		return
 	}
 
+	slog.Info("This user has a valid token", "their token", providedtoken)
 	// If it is a document PUT (or PATCH?) request, check the body of the request first
 	firstSplitPath := strings.Split(r.URL.Path, "/")
 	var body []byte

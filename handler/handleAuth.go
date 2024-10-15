@@ -3,7 +3,6 @@
 package handler
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -37,6 +36,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	slog.Info("Headers have been set")
 
+	slog.Info("This is the requested method in auth", "r.method", r.Method)
 	switch r.Method {
 	case http.MethodPost:
 		loginBody, err := io.ReadAll(r.Body)
@@ -51,7 +51,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Info("Here is the unmarshalled login body", "loginBody", jsonValue)
-		validator, err := validator.NewJSONSchemaValidator("C:\\Users\\memak\\OneDrive\\Documents\\Rice\\comp318\\owldb-p1group50\\login.json")
+		validator, err := validator.NewJSONSchemaValidator("./login.json")
 		if err != nil {
 			http.Error(w, "Failed to load schema", http.StatusBadRequest)
 			return
@@ -73,32 +73,28 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 		// 	return
 		// }
 
-		loginBody = bytes.Trim(loginBody, "{}")
-		key, val, found := bytes.Cut(loginBody, []byte(":"))
-		if !found {
-			http.Error(w, "can't parse JSON.  Raw result:\"unable to parse body: invalid character '\"' after object key\"", http.StatusBadRequest)
+		type Login struct {
+			Username string
+		}
+		var login Login
+		if err := json.Unmarshal(loginBody, &login); err != nil {
+			http.Error(w, `"Invalid JSON"`, http.StatusBadRequest)
 			return
 		}
-
-		// TO-DO: think this should be json visitor validated instead
-		skey := string(key)
-		slog.Info("Here is the string passed for post", "key", skey)
-		// if skey != "username" {
-		// 	http.Error(w, `"unable to parse body: missing username"`, http.StatusBadRequest)
+		// loginBody = bytes.Trim(loginBody, "{}")
+		// key, val, found := bytes.Cut(loginBody, []byte(":"))
+		// if !found {
+		// 	http.Error(w, "can't parse JSON.  Raw result:\"unable to parse body: invalid character '\"' after object key\"", http.StatusBadRequest)
 		// 	return
 		// }
 
-		sval := string(val)
-		slog.Info("Here is the username passed for post", "value", sval)
-		// will be changed :)
-		// if sval == "" {
-		// 	slog.Info("good")
-		// }
+		// splitKey := bytes.Split(key, []byte("\""))
+		// splitVal := bytes.Split(val, []byte("\""))
+		// skey := string(splitKey[1])
+		// slog.Info("Here is the string passed for post", "key", skey)
 
-		// read from right after bracket until colon and make sure that is a string
-		// if not error
-		// if it is a string, read from colon to last bracket and make sure that is a string
-		// if it is, generate a random token for that username which will last for 1 hour
+		// sval := string(splitVal[1])
+		slog.Info("Here is the username passed for post", "value", login.Username)
 
 		// everything past here assumes the passed json body is correct
 
@@ -112,7 +108,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 
 		len.Add(len, big.NewInt(10))
 		token := createToken(int(len.Int64()))
-		slog.Info("Created a new secure and random token for user", "username", skey, "token", token)
+		slog.Info("Created a new secure and random token for user", "username", login.Username, "token", token)
 		jsonMessage, err := json.Marshal(map[string]string{"token": token})
 		if err != nil {
 			slog.Error("Errored while marshalling token for auth POST request", "error", err.Error())
@@ -120,15 +116,14 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if ok := a.usertokenmap.AddToken(skey, token); !ok {
+		if ok := a.usertokenmap.AddToken(login.Username, token); !ok {
 			slog.Error("Could not store token with username")
 			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 			return
 		}
 
 		w.Write(jsonMessage)
-		w.WriteHeader(http.StatusOK)
-		// if token is generated using -t flag, it should last for 24 hours
+		//w.WriteHeader(http.StatusOK)
 	case http.MethodDelete:
 		providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if a.usertokenmap.ContainsToken(providedtoken) {
@@ -137,6 +132,8 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 		} else {
 			http.Error(w, `"Missing or invalid bearer token"`, http.StatusUnauthorized)
 		}
+	case http.MethodOptions:
+		slog.Info("r.Method is OPTIONS in Auth")
 	default:
 		http.Error(w, `"Method not implemented"`, http.StatusForbidden)
 	}
@@ -149,5 +146,5 @@ func createToken(length int) string {
 		panic(err)
 	}
 
-	return base64.StdEncoding.EncodeToString(byteArray)
+	return base64.RawStdEncoding.EncodeToString(byteArray)
 }
