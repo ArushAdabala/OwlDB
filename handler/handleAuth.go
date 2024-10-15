@@ -17,10 +17,15 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
 )
 
+// An Auth is a struct for carrying out authorization requests,
+// and it contains a reference to the mapping of usernames to tokens in the system.
 type Auth struct {
 	usertokenmap usertokeninterface.TokenInterface
 }
 
+// handleAuth is a handler function which handles authorization requests.
+// The url path should end with /auth, and the only acceptable methods are
+// POST, DELETE, or OPTIONS.
 func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodOptions {
 		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
@@ -63,16 +68,6 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		// if loginBody == nil {
-		// 	http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
-		// 	return
-		// }
-
-		// if len(loginBody) == 0 {
-		// 	http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
-		// 	return
-		// }
-
 		type Login struct {
 			Username string
 		}
@@ -81,32 +76,19 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `"Invalid JSON"`, http.StatusBadRequest)
 			return
 		}
-		// loginBody = bytes.Trim(loginBody, "{}")
-		// key, val, found := bytes.Cut(loginBody, []byte(":"))
-		// if !found {
-		// 	http.Error(w, "can't parse JSON.  Raw result:\"unable to parse body: invalid character '\"' after object key\"", http.StatusBadRequest)
-		// 	return
-		// }
 
-		// splitKey := bytes.Split(key, []byte("\""))
-		// splitVal := bytes.Split(val, []byte("\""))
-		// skey := string(splitKey[1])
-		// slog.Info("Here is the string passed for post", "key", skey)
-
-		// sval := string(splitVal[1])
 		slog.Info("Here is the username passed for post", "value", login.Username)
 
 		// everything past here assumes the passed json body is correct
 
 		// 0-95, then add 33 then convert to its ascii representation
-		// length 10-20
-		len, errInt := rand.Int(rand.Reader, big.NewInt(10))
+		len, errInt := rand.Int(rand.Reader, big.NewInt(10)) // Length of token should be between 10 and 20
 		if errInt != nil {
 			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 			return
 		}
-
 		len.Add(len, big.NewInt(10))
+
 		token := createToken(int(len.Int64()))
 		slog.Info("Created a new secure and random token for user", "username", login.Username, "token", token)
 		jsonMessage, err := json.Marshal(map[string]string{"token": token})
@@ -122,8 +104,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		w.Write(jsonMessage)
-		//w.WriteHeader(http.StatusOK)
+		w.Write(jsonMessage) // Implicitly writes statusOK to the header
 	case http.MethodDelete:
 		providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if a.usertokenmap.ContainsToken(providedtoken) {
@@ -139,6 +120,8 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// createToken is a helper function which takes in the length of the token to be created
+// and uses the crypto/rand package to randomly generate a secure token.
 func createToken(length int) string {
 	byteArray := make([]byte, length)
 	_, err := rand.Read(byteArray)
@@ -146,5 +129,6 @@ func createToken(length int) string {
 		panic(err)
 	}
 
+	// Ensures that the returned token contains acceptable characters.
 	return base64.RawStdEncoding.EncodeToString(byteArray)
 }

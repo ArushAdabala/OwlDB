@@ -26,10 +26,15 @@ type DocumentHandler struct {
 	collFactory interfaces.CollectionFactory
 }
 
+// NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
+// and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
 func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory) *DocumentHandler {
 	return &DocumentHandler{container: container, doc: doc, collFactory: collFact}
 }
 
+// HandleDoc is a handler function which handles requests on documents, or passes on responsibility
+// to the collection that follows the document in the path. The url path should be of the structure
+// /{docname}/... where the document is the first item in the path after a leading slash.
 func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var jsonMessage []byte
@@ -130,6 +135,9 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	w.Write(jsonMessage)
 }
 
+// docBodyCheck is a helper function which handles the validating of a document body
+// if the current request is a PUT or PATCH on a document. The schemaPath must be
+// a non-empty string, and this function will return the body if it matches the schema.
 func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string) ([]byte, bool) {
 	body, err := io.ReadAll(rBody)
 	if err != nil {

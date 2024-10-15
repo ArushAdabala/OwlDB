@@ -26,16 +26,15 @@ type DatabaseHandler struct {
 	docFactory interfaces.DocumentFactory
 }
 
+// NewDatabaseHandler creates a pointer to a new DatabaseHandler with all of its fields initialized
+// and returns that DatabaseHandler to the caller. None of the parameters passed should be nil.
 func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, body []byte, docFact interfaces.DocumentFactory) *DatabaseHandler {
 	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact}
 }
 
-func (db *DatabaseHandler) NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
-	mux := http.NewServeMux()
-	mux.HandleFunc(fmt.Sprintf("/%s/", name), dbfunc) // not sure if this self invocation is what we want
-	return mux
-}
-
+// HandleDB is a handler function which handles requests on databases, or passes on responsibility
+// to the document that follows the database in the path. The url path should be of the structure
+// /{dbname}/... where the database is the first item in the path after a leading slash.
 func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var jsonMessage []byte
@@ -98,7 +97,6 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			return
 		} else {
 			// Add the created database to OwlDB.
-			//db.NewServeMux(name, router.handleDB)
 			ok := dbhandler.owldb.AddDatabase(dbname, dbhandler.db)
 			if !ok {
 				slog.Error("Did not properly add database to owldb", "dbname", dbname, "db is nil", dbhandler.db == nil)
