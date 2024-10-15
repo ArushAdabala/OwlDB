@@ -1,5 +1,5 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the create handler: handleColl, handleDB, or handleDoc.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
 package handler
 
 import (
@@ -23,10 +23,15 @@ type DocumentHandler struct {
 	collFactory interfaces.CollectionFactory
 }
 
+// NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
+// and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
 func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory) *DocumentHandler {
 	return &DocumentHandler{container: container, doc: doc, collFactory: collFact}
 }
 
+// HandleDoc is a handler function which handles requests on documents, or passes on responsibility
+// to the collection that follows the document in the path. The url path should be of the structure
+// /{docname}/... where the document is the first item in the path after a leading slash.
 func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var jsonMessage []byte
