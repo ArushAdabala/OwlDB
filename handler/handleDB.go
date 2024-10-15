@@ -1,5 +1,5 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the create handler: handleColl, handleDB, or handleDoc.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
 package handler
 
 import (
@@ -26,16 +26,15 @@ type DatabaseHandler struct {
 	docFactory interfaces.DocumentFactory
 }
 
+// NewDatabaseHandler creates a pointer to a new DatabaseHandler with all of its fields initialized
+// and returns that DatabaseHandler to the caller. None of the parameters passed should be nil.
 func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, docFact interfaces.DocumentFactory) *DatabaseHandler {
 	return &DatabaseHandler{owldb: owldb, db: db, docFactory: docFact}
 }
 
-func (db *DatabaseHandler) NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
-	mux := http.NewServeMux()
-	mux.HandleFunc(fmt.Sprintf("/%s/", name), dbfunc) // not sure if this self invocation is what we want
-	return mux
-}
-
+// HandleDB is a handler function which handles requests on databases, or passes on responsibility
+// to the document that follows the database in the path. The url path should be of the structure
+// /{dbname}/... where the database is the first item in the path after a leading slash.
 func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var jsonMessage []byte
