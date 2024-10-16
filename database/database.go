@@ -37,7 +37,6 @@ func (db *Database) GetDocObject(name string) interfaces.Document {
 func (db *Database) GetDocument(w http.ResponseWriter, name string) map[string]any {
 	doc := db.GetDocObject(name)
 	if doc == nil {
-		http.Error(w, `"document not found"`, http.StatusNotFound)
 		return nil
 	}
 
