@@ -1,3 +1,5 @@
+// Package odbInterface defines the interface for the overarching owlDB system,
+// with functions to be implemented by the concrete owlDB for management and access purposes.
 package odbInterface
 
 import (

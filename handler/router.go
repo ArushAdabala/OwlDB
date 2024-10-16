@@ -11,50 +11,54 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertokeninterface"
 )
 
 // Holds the OwlDB instance factories to create database and document.
 type Router struct {
-	odb        odbInterface.OwlDB
-	dbfactory  interfaces.DatabaseFactory
-	docfactory interfaces.DocumentFactory
-}
-
-// An Auth is a struct for carrying out authorization requests,
-// and it contains a reference to the mapping of usernames to tokens in the system.
-type Auth struct {
+	odb          odbInterface.OwlDB
+	dbfactory    interfaces.DatabaseFactory
+	docfactory   interfaces.DocumentFactory
+	usertokenmap usertokeninterface.TokenInterface
+	schemapath   string
 }
 
 // A ContextFullPath is a named type for accessing the full request URL path for PUT response bodies.
 type ContextFullPath string
 
 // Initializes a new Router with input factories and returns a HTTP handler.
-func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFactory, docfactory interfaces.DocumentFactory) http.Handler {
+func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFactory, docfactory interfaces.DocumentFactory, utm usertokeninterface.TokenInterface, schemapath string) http.Handler {
 	odb := odbfactory.CreateOwlDB()
 
 	// Initialize Router with the OwlDB instance and factories.
 	router := Router{
-		odb:        odb,
-		dbfactory:  dbfactory,
-		docfactory: docfactory,
+		odb:          odb,
+		dbfactory:    dbfactory,
+		docfactory:   docfactory,
+		usertokenmap: utm,
+		schemapath:   schemapath,
 	}
 
-	auth := &Auth{}
+	auth := &Auth{
+		usertokenmap: utm,
+	}
 
+	// Create a ServeMux to handle HTTP requests.
 	return odb.NewServeMux(router.route, auth.handleAuth)
 }
 
 // Handle HTTP requests based on method and path length.
 func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at this point is the whole thing
+	slog.Info("This is the request header at the very start", "req header", r.Header)
 	if r.Method == http.MethodOptions {
 		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Allow", "GET, PUT")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		w.WriteHeader(http.StatusOK)
 	}
-
+	slog.Info("Request header after options", "new req header", r.Header)
 	// Header for all other requests
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
@@ -67,6 +71,27 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		slog.Info("Provided path contains double slashes")
 		http.Error(w, "bad path: // not allowed", http.StatusBadRequest)
 		return
+	}
+
+	// Check that provided user has a token in the system
+	providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	slog.Info("This is the header", "all header", r.Header)
+	slog.Info("This is the header associated with authorization", "auth header", r.Header.Get("Authorization"))
+	slog.Info("This is the provided token", "their token", providedtoken)
+	if !router.usertokenmap.ContainsToken(providedtoken) {
+		http.Error(w, `"Missing or invalid bearer token"`, http.StatusUnauthorized)
+		return
+	}
+
+	slog.Info("This user has a valid token", "their token", providedtoken)
+	// If it is a document PUT (or PATCH?) request, check the body of the request first
+	firstSplitPath := strings.Split(r.URL.Path, "/")
+	var body []byte
+	var ok bool
+	if !strings.HasSuffix(r.URL.Path, "/") && r.Method == http.MethodPut && len(firstSplitPath) > 3 {
+		if body, ok = docBodyCheck(w, r.Body, router.schemapath); !ok {
+			return
+		}
 	}
 
 	// start with database handling
@@ -100,11 +125,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
 		}
 	}
-	dbHandler := NewDatabaseHandler(router.odb, db, router.docfactory)
+	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory)
 	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
 	dbHandler.HandleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
-}
-
-func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
-	panic("not implemented")
 }

@@ -1,14 +1,10 @@
+// Package interfaces defines the interfaces for the primary structures in the owlDB system,
+// with functions to be implemented by those concrete structures for management and access purposes.
 package interfaces
 
 import (
 	"net/http"
 )
-
-// Reference to relevant methods of Document interface to prevent import cycles while hiding irrelevant logic
-// type Document interface {
-// 	AddCollection(name string, coll DocumentContainer)
-// 	GetCollection(name string) DocumentContainer
-// }
 
 // Defines methods for requests regarding documents.
 type DocumentContainer interface {
@@ -23,11 +19,7 @@ type DatabaseFactory interface {
 	CreateDatabase() DocumentContainer
 }
 
+// Defines methods for creating a new collection.
 type CollectionFactory interface {
 	CreateCollection() DocumentContainer
 }
-
-// type DatabaseHTTP interface {
-// 	NewServeMux(name string, dbfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux
-// 	HandleDB(w http.ResponseWriter, r *http.Request)
-// }

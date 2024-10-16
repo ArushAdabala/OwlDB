@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -23,13 +22,14 @@ import (
 type DatabaseHandler struct {
 	owldb      odbInterface.OwlDB
 	db         interfaces.DocumentContainer
+	body       []byte
 	docFactory interfaces.DocumentFactory
 }
 
 // NewDatabaseHandler creates a pointer to a new DatabaseHandler with all of its fields initialized
 // and returns that DatabaseHandler to the caller. None of the parameters passed should be nil.
-func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, docFact interfaces.DocumentFactory) *DatabaseHandler {
-	return &DatabaseHandler{owldb: owldb, db: db, docFactory: docFact}
+func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, body []byte, docFact interfaces.DocumentFactory) *DatabaseHandler {
+	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact}
 }
 
 // HandleDB is a handler function which handles requests on databases, or passes on responsibility
@@ -57,12 +57,12 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				// Handle creating a new document.
 				// Read the request body.
 				slog.Info("Need to handle creating a new document")
-				body, err := io.ReadAll(r.Body)
+				body := dbhandler.body
 				slog.Info("This is the document body in handleDB", "docbody", body, "body length", len(body))
-				if err != nil {
-					http.Error(w, `"unable to read body"`, http.StatusBadRequest)
-					return
-				}
+				// if err != nil {
+				// 	http.Error(w, `"unable to read body"`, http.StatusBadRequest)
+				// 	return
+				// }
 
 				if body == nil {
 					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
@@ -97,7 +97,6 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			return
 		} else {
 			// Add the created database to OwlDB.
-			//db.NewServeMux(name, router.handleDB)
 			ok := dbhandler.owldb.AddDatabase(dbname, dbhandler.db)
 			if !ok {
 				slog.Error("Did not properly add database to owldb", "dbname", dbname, "db is nil", dbhandler.db == nil)

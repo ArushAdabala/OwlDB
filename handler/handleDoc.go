@@ -5,12 +5,15 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
 )
 
 // A DocumentHandler is a container of the current document being operated on, the structure
@@ -130,4 +133,40 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	// Send a Created status response and the JSON data response.
 	w.WriteHeader(status)
 	w.Write(jsonMessage)
+}
+
+// docBodyCheck is a helper function which handles the validating of a document body
+// if the current request is a PUT or PATCH on a document. The schemaPath must be
+// a non-empty string, and this function will return the body if it matches the schema.
+func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string) ([]byte, bool) {
+	body, err := io.ReadAll(rBody)
+	if err != nil {
+		http.Error(w, `"unable to read body"`, http.StatusBadRequest)
+		return nil, false
+	}
+
+	// JSON Schema validation.
+	slog.Info("Here is the schema path", "schemaPath", schemaPath)
+
+	var jsonValue jsondata.JSONValue
+	if err := json.Unmarshal(body, &jsonValue); err != nil {
+		http.Error(w, `"Invalid JSON"`, http.StatusBadRequest)
+		return nil, false
+	}
+
+	slog.Info("This is the jsonvalue to be validated", "doc body", jsonValue)
+	validator, err := validator.NewJSONSchemaValidator(schemaPath)
+	if err != nil {
+		http.Error(w, `"Failed to load schema"`, http.StatusBadRequest)
+		return nil, false
+	}
+
+	slog.Info("This is the schema being validated against", "schema", &validator)
+	// This does not give us the required error messages :/
+	if err := jsonValue.Validate(validator.GetSchema()); err != nil {
+		http.Error(w, `"JSON validation error"`, http.StatusBadRequest)
+		return nil, false
+	}
+
+	return body, true
 }

@@ -1,4 +1,6 @@
-package owlDB
+// Package odb implements the odbInterface functions on the owldb
+// structure which is capable of containing and modifying internal databases.
+package odb
 
 import (
 	"net/http"
@@ -8,7 +10,7 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
-// OwlDB structure containing a skip list of databases.
+// The OwlDB structure contains a skip list of databases.
 type OwlDB struct {
 	dbs *skiplist.SkipList[string, interfaces.DocumentContainer]
 	mux *http.ServeMux
