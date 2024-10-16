@@ -3,19 +3,18 @@
 package document
 
 import (
-	"sync"
 	"time"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
 // A Document consists of its JSON content, the unalterable metadata, and its
 // associated collections.
 type Document struct {
-	mu         sync.Mutex
 	content    []byte
 	metadata   metadata
-	colls      map[string]interfaces.DocumentContainer
+	colls      *skiplist.SkipList[string, interfaces.DocumentContainer]
 	returnPath string // This is the path that is returned when making a GET request where documents are returned.
 }
 
@@ -30,67 +29,50 @@ type metadata struct {
 
 // GetContent gets a document's content.
 func (doc *Document) GetContent() []byte {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.content
 }
 
 // GetCreatedBy gets the user who created the document.
 func (doc *Document) GetCreatedBy() string {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.metadata.createdBy
 }
 
 // GetCreatedAt gets the timestamp of when the document was created.
 func (doc *Document) GetCreatedAt() int {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.metadata.createdAt
 }
 
 // GetLastModifiedBy gets the user who last modified the document.
 func (doc *Document) GetLastModifiedBy() string {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.metadata.lastModifiedBy
 }
 
 // GetLastModifiedAt gets the timestamp of when the document was last modified.
 func (doc *Document) GetLastModifiedAt() int {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.metadata.lastModifiedAt
 }
 
 // GetReturnPath gets the path which is part of the response on a GET request.
 func (doc *Document) GetReturnPath() string {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.returnPath
 }
 
 // GetCollection gets the collection in the document's map of collections associated
 // with name.
 func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
+	coll, found := doc.colls.Find(name)
+	if !found {
+		return nil
+	}
 
-	return doc.colls[name]
+	return coll
 }
 
 // AddCollection adds coll to the document's map of collections associated with name.
 func (doc *Document) AddCollection(name string, coll interfaces.DocumentContainer) {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
-	doc.colls[name] = coll
+	doc.colls.Upsert(name, func(key string, currValue interfaces.DocumentContainer, exists bool) (interfaces.DocumentContainer, error) {
+		return coll, nil
+	})
 }
 
 // Factory for making document instances.
@@ -113,7 +95,7 @@ func (f docFactory) CreateDocument(content []byte, returnPath string) interfaces
 			lastModifiedBy: "default",
 			lastModifiedAt: int(time.Now().Unix()),
 		},
-		colls:      make(map[string]interfaces.DocumentContainer),
+		colls:      skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),
 		returnPath: returnPath,
 	}
 	return &newDoc

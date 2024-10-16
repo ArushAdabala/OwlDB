@@ -3,53 +3,45 @@
 package database
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"sync"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/SkipList"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 )
 
-// A Database is a structure which contains a map of documents.
+// A Database is a structure that uses SkipList instead of map.
 type Database struct {
-	mu   sync.Mutex // Control concurrent access.
-	docs map[string]interfaces.Document
+	docs *SkipList.SkipList[string, interfaces.Document]
 }
 
 // AddDocument adds a new document to the database. If the document was not
 // properly added to the database, it returns false.
 func (db *Database) AddDocument(name string, doc interfaces.Document) bool {
-	db.mu.Lock()
-	defer db.mu.Unlock()
-
-	db.docs[name] = doc
-	return db.docs[name] != nil
+	updated, err := db.docs.Upsert(name, func(key string, currValue interfaces.Document, exists bool) (interfaces.Document, error) {
+		return doc, nil
+	})
+	return updated && err == nil
 }
 
 // GetDocObject returns the document object associated with name in
-// the database. This is in contrast to GetDocument.
+// the skiplist. This is in contrast to GetDocument.
 func (db *Database) GetDocObject(name string) interfaces.Document {
-	db.mu.Lock()
-	defer db.mu.Unlock()
-
-	doc, ok := db.docs[name]
-	if !ok {
+	val, found := db.docs.Find(name)
+	if !found {
 		return nil
 	}
-
-	return doc
+	return val
 }
 
 // GetDocument gets a document's contents from the database, and returns the mapping which
 // should be marshalled and returned on a GET request. This is in contrast with GetDocObject.
 func (db *Database) GetDocument(w http.ResponseWriter, name string) map[string]any {
-	db.mu.Lock()
-	defer db.mu.Unlock()
-
-	doc, ok := db.docs[name]
-	if !ok {
+	doc := db.GetDocObject(name)
+	if doc == nil {
 		return nil
 	}
 
@@ -77,11 +69,15 @@ func (db *Database) GetDocument(w http.ResponseWriter, name string) map[string]a
 // function's return value should be marshalled and returned to the caller of a GET request
 // on a database.
 func (db *Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
-	db.mu.Lock()
-	defer db.mu.Unlock()
+	results, err := db.docs.Query(context.Background(), "", "�")
+	if err != nil {
+		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+		return nil
+	}
 
 	doclist := make([]map[string]any, 0)
-	for _, document := range db.docs {
+	for _, pair := range results {
+		document := pair.Value
 		var jsonVal jsondata.JSONValue
 		slog.Info("The contents of the document existence: ", "doc contents", string(document.GetContent()), "reg contents", document.GetContent())
 		err := json.Unmarshal(document.GetContent(), &jsonVal)
@@ -95,10 +91,10 @@ func (db *Database) GetAllDocuments(w http.ResponseWriter) []map[string]any {
 			"path": document.GetReturnPath(),
 			"doc":  jsonVal,
 			"meta": map[string]any{
-				"CreatedBy":      document.GetCreatedBy(),
-				"CreatedAt":      document.GetCreatedAt(),
-				"LastModifiedBy": document.GetLastModifiedBy(),
-				"LastModifiedAt": document.GetLastModifiedAt(),
+				"createdBy":      document.GetCreatedBy(),
+				"createdAt":      document.GetCreatedAt(),
+				"lastModifiedBy": document.GetLastModifiedBy(),
+				"lastModifiedAt": document.GetLastModifiedAt(),
 			},
 		})
 	}
@@ -111,14 +107,13 @@ type dbFactory struct {
 
 // NewFactory creates and returns a new instance of dbFactory.
 func NewFactory() *dbFactory {
-	dbf := &dbFactory{}
-	return dbf
+	return &dbFactory{}
 }
 
 // CreateDatabase creates and returns a new database instance.
 func (f dbFactory) CreateDatabase() interfaces.DocumentContainer {
 	newdb := Database{
-		docs: make(map[string]interfaces.Document),
+		docs: SkipList.NewSkipList[string, interfaces.Document](16, 0.5),
 	}
 
 	return &newdb
