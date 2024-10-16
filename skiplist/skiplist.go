@@ -1,4 +1,4 @@
-package SkipList
+package skiplist
 
 import (
 	"cmp"

@@ -8,14 +8,14 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/SkipList"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
-// A Database is a structure that uses SkipList instead of map.
+// A Database is a structure that uses skiplist instead of map.
 type Database struct {
-	docs *SkipList.SkipList[string, interfaces.Document]
+	docs *skiplist.SkipList[string, interfaces.Document]
 }
 
 // AddDocument adds a new document to the database. If the document was not
@@ -113,7 +113,7 @@ func NewFactory() *dbFactory {
 // CreateDatabase creates and returns a new database instance.
 func (f dbFactory) CreateDatabase() interfaces.DocumentContainer {
 	newdb := Database{
-		docs: SkipList.NewSkipList[string, interfaces.Document](16, 0.5),
+		docs: skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
 	}
 
 	return &newdb

@@ -8,14 +8,14 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/SkipList"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
 // A Collection is a structure which contains a skiplist of documents.
 type Collection struct {
-	docs *SkipList.SkipList[string, interfaces.Document]
+	docs *skiplist.SkipList[string, interfaces.Document]
 }
 
 // AddDocument adds a new document to the collection. If the document was not
@@ -113,7 +113,7 @@ func NewFactory() *collFactory {
 // CreateCollection creates a new collection with its document storage initialized.
 func (f collFactory) CreateCollection() interfaces.DocumentContainer {
 	newcoll := Collection{
-		docs: SkipList.NewSkipList[string, interfaces.Document](16, 0.5),
+		docs: skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
 	}
 
 	return &newcoll
