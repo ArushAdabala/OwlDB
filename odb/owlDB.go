@@ -1,4 +1,4 @@
-package owlDB
+package odb
 
 import (
 	"net/http"

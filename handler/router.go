@@ -53,7 +53,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	if r.Method == http.MethodOptions {
 		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Allow", "GET, PUT")
+		w.Header().Set("Allow", "GET, PUT, POST")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 		w.WriteHeader(http.StatusOK)
