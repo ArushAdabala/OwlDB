@@ -1,35 +1,36 @@
-package owlDB
+// Package odb implements the odbInterface functions on the owldb
+// structure which is capable of containing and modifying internal databases.
+package odb
 
 import (
 	"net/http"
-	"sync"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
-// OwlDB structure containing a map of databases.
+// The OwlDB structure contains a skip list of databases.
 type OwlDB struct {
-	mu  sync.Mutex
-	dbs map[string]interfaces.DocumentContainer
+	dbs *skiplist.SkipList[string, interfaces.DocumentContainer]
 	mux *http.ServeMux
 }
 
 // Adds a new database to OwlDB.
 func (odb *OwlDB) AddDatabase(name string, db interfaces.DocumentContainer) bool {
-	odb.mu.Lock()
-	defer odb.mu.Unlock()
-
-	odb.dbs[name] = db
-	return odb.dbs[name] != nil
+	updated, err := odb.dbs.Upsert(name, func(key string, currValue interfaces.DocumentContainer, exists bool) (interfaces.DocumentContainer, error) {
+		return db, nil
+	})
+	return updated && err == nil
 }
 
 // Gets a database from OwlDB.
 func (odb *OwlDB) GetDatabase(name string) interfaces.DocumentContainer {
-	odb.mu.Lock()
-	defer odb.mu.Unlock()
-
-	return odb.dbs[name]
+	val, found := odb.dbs.Find(name)
+	if !found {
+		return nil
+	}
+	return val
 }
 
 // Factory for making OwlDB instances.
@@ -45,13 +46,14 @@ func NewFactory() *odbFactory {
 // Creates and returns a new OwlDB instance.
 func (f odbFactory) CreateOwlDB() odbInterface.OwlDB {
 	newodb := OwlDB{
-		dbs: make(map[string]interfaces.DocumentContainer),
+		dbs: skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),
 		mux: http.NewServeMux(),
 	}
 
 	return &newodb
 }
 
+// Creates a new ServeMux for OwlDB and sets up route and authentication handlers.
 func (odb *OwlDB) NewServeMux(routeFunc, authFunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
 	odb.mux = http.NewServeMux()
 	odb.mux.HandleFunc("/v1/", routeFunc)

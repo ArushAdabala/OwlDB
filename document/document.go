@@ -1,21 +1,25 @@
+// Package document implements the document interface functions on the document
+// structure.
 package document
 
 import (
-	"sync"
 	"time"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
-// A document containing content and metadata.
+// A Document consists of its JSON content, the unalterable metadata, and its
+// associated collections.
 type Document struct {
-	mu         sync.Mutex
 	content    []byte
 	metadata   metadata
-	colls      map[string]interfaces.DocumentContainer
+	colls      *skiplist.SkipList[string, interfaces.DocumentContainer]
 	returnPath string // This is the path that is returned when making a GET request where documents are returned.
 }
 
+// metadata is the data which is set upon a document's creation, and always
+// remains part of that document.
 type metadata struct {
 	createdBy      string
 	createdAt      int
@@ -23,65 +27,52 @@ type metadata struct {
 	lastModifiedAt int
 }
 
-// Gets a document's content.
+// GetContent gets a document's content.
 func (doc *Document) GetContent() []byte {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.content
 }
 
-// Gets the user who created the document.
+// GetCreatedBy gets the user who created the document.
 func (doc *Document) GetCreatedBy() string {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.metadata.createdBy
 }
 
-// Gets the timestamp of when the document was created.
+// GetCreatedAt gets the timestamp of when the document was created.
 func (doc *Document) GetCreatedAt() int {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.metadata.createdAt
 }
 
-// Gets the user who last modified the document.
+// GetLastModifiedBy gets the user who last modified the document.
 func (doc *Document) GetLastModifiedBy() string {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.metadata.lastModifiedBy
 }
 
-// Gets the timestamp of when the document was last modified.
+// GetLastModifiedAt gets the timestamp of when the document was last modified.
 func (doc *Document) GetLastModifiedAt() int {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.metadata.lastModifiedAt
 }
 
+// GetReturnPath gets the path which is part of the response on a GET request.
 func (doc *Document) GetReturnPath() string {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
 	return doc.returnPath
 }
 
+// GetCollection gets the collection in the document's map of collections associated
+// with name.
 func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
+	coll, found := doc.colls.Find(name)
+	if !found {
+		return nil
+	}
 
-	return doc.colls[name]
+	return coll
 }
 
+// AddCollection adds coll to the document's map of collections associated with name.
 func (doc *Document) AddCollection(name string, coll interfaces.DocumentContainer) {
-	doc.mu.Lock()
-	defer doc.mu.Unlock()
-
-	doc.colls[name] = coll
+	doc.colls.Upsert(name, func(key string, currValue interfaces.DocumentContainer, exists bool) (interfaces.DocumentContainer, error) {
+		return coll, nil
+	})
 }
 
 // Factory for making document instances.
@@ -90,8 +81,8 @@ type docFactory struct {
 
 // Creates and returns new instance of docFactory.
 func NewFactory() *docFactory {
-	odbf := &docFactory{}
-	return odbf
+	docf := &docFactory{}
+	return docf
 }
 
 // Creates and returns a new document instance.
@@ -104,14 +95,8 @@ func (f docFactory) CreateDocument(content []byte, returnPath string) interfaces
 			lastModifiedBy: "default",
 			lastModifiedAt: int(time.Now().Unix()),
 		},
-		colls:      make(map[string]interfaces.DocumentContainer),
+		colls:      skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),
 		returnPath: returnPath,
 	}
 	return &newDoc
 }
-
-// func (doc *Document) NewServeMux(name string, docfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux {
-// 	doc.mux = http.NewServeMux()
-// 	doc.mux.HandleFunc(fmt.Sprintf("/%s/", name), docfunc) // before could be a database or collection
-// 	return doc.mux
-// }
