@@ -32,7 +32,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Allow", "POST, DELETE")
 		w.Header().Set("Access-Control-Allow-Methods", "POST, DELETE")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		w.WriteHeader(http.StatusOK)
 	}
 
