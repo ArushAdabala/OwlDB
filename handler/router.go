@@ -23,6 +23,7 @@ type Router struct {
 	schemapath   string
 }
 
+// A ContextFullPath is a named type for accessing the full request URL path for PUT response bodies.
 type ContextFullPath string
 
 // Initializes a new Router with input factories and returns a HTTP handler.
