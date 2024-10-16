@@ -1,3 +1,5 @@
+// Package handler implements functions for handling the request path and passing responsibility
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
 package handler
 
 import (
@@ -18,9 +20,12 @@ type Router struct {
 	docfactory interfaces.DocumentFactory
 }
 
+// An Auth is a struct for carrying out authorization requests,
+// and it contains a reference to the mapping of usernames to tokens in the system.
 type Auth struct {
 }
 
+// A ContextFullPath is a named type for accessing the full request URL path for PUT response bodies.
 type ContextFullPath string
 
 // Initializes a new Router with input factories and returns a HTTP handler.
