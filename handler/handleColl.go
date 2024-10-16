@@ -1,5 +1,5 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the create handler: handleColl, handleDB, or handleDoc.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
 package handler
 
 import (
