@@ -1,8 +1,6 @@
+// Package interfaces defines the interfaces for the primary structures in the owlDB system,
+// with functions to be implemented by those concrete structures for management and access purposes.
 package interfaces
-
-import (
-	"net/http"
-)
 
 // Defines methods that a document must implement.
 type Document interface {
@@ -19,9 +17,4 @@ type Document interface {
 // Defines the method to create a new document.
 type DocumentFactory interface {
 	CreateDocument(content []byte, returnPath string) Document
-}
-
-type DocumentHTTP interface {
-	NewServeMux(name string, docfunc func(http.ResponseWriter, *http.Request)) *http.ServeMux
-	HandleDoc(w http.ResponseWriter, r *http.Request, prevPath string)
 }
