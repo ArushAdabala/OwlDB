@@ -12,6 +12,7 @@ type DocumentContainer interface {
 	GetDocument(w http.ResponseWriter, name string) []byte
 	GetDocObject(name string) Document
 	GetAllDocuments(w http.ResponseWriter) [][]byte
+	GetAllDocObjs(w http.ResponseWriter) []Document
 }
 
 type CollectionSubscription interface {

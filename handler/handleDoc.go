@@ -14,7 +14,6 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sse"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
 )
@@ -27,15 +26,14 @@ type DocumentHandler struct {
 	container    interfaces.DocumentContainer
 	doc          interfaces.Document
 	collFactory  interfaces.CollectionFactory
+	body         []byte
 	eventManager sseinterface.EventManager
 }
 
 // NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
 // and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
-func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory) *DocumentHandler {
-	emf := sse.NewEventManagerFactory()
-	em := emf.CreateEventManager()
-	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, eventManager: em}
+func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory, body []byte, em sseinterface.EventManager) *DocumentHandler {
+	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body, eventManager: em}
 }
 
 // HandleDoc is a handler function which handles requests on documents, or passes on responsibility
@@ -67,7 +65,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
 			}
 		}
-		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory())
+		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager)
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.HandleColl(w, r) // document will only be followed by collection
 		return
@@ -76,6 +74,9 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	slog.Info("Document is end of the path, so processing it now")
 	switch r.Method {
 	case http.MethodPut:
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		slog.Info("Headers have been set in document put")
 		// Handle creating a new document.
 		// Get the database, create a new document, and add the document to the database.
 		container := dochandler.container
@@ -88,15 +89,15 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				existed = true
 			}
 			doc := dochandler.doc
-			//doc.NewServeMux(docname, router.handleDoc)
 			ok := container.AddDocument(docname, doc)
 			if !ok {
 				slog.Error("Did not properly add document", "docname", docname, "doc is not nil", doc != nil)
 			}
 
 			// Subscription added
-			dochandler.eventManager.NotifyDocumentUpdate(container.GetDocObject(docname).GetReturnPath(), container.GetDocument(w, docname))
-
+			slog.Info("Going to update subscribers to a document", "path", doc.GetReturnPath())
+			dochandler.eventManager.NotifyDocumentUpdate(doc.GetReturnPath(), container.GetDocument(w, docname))
+			slog.Info("Finished updating subscribers to a document", "path", doc.GetReturnPath())
 			// Marshal the document's path.
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
@@ -111,6 +112,8 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	case http.MethodGet:
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		slog.Info("Headers have been set in document get")
 		var container interfaces.DocumentContainer
 		container = dochandler.container
 		if container == nil {
@@ -129,11 +132,20 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 					http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 					return
 				}
+
 				mode := r.URL.Query().Get("mode")
 				if mode == "subscribe" {
+					//w.Header().Set("Content-Type", "text/event-stream")
 					providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+					//go dochandler.ServeHTTP(w, r, container.GetDocObject(docname).GetReturnPath(), providedtoken)
 					dochandler.ServeHTTP(w, r, container.GetDocObject(docname).GetReturnPath(), providedtoken)
+
+					//return
+				} else {
+					w.Header().Set("Content-Type", "application/json")
 				}
+
+				slog.Info("Still setting this status")
 				status = http.StatusOK
 			}
 		}
@@ -145,15 +157,12 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Send a Created status response and the JSON data response.
+	slog.Info("Still writing this header")
 	w.WriteHeader(status)
 	w.Write(jsonMessage)
 }
 
 func (dochandler *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, path, token string) {
-	// Check Last-Event-ID
-	// lastEventID := r.Header.Get("Last-Event-ID")
-	// slog.Info("ServeHTTP", "Last-Event-ID", lastEventID)
-
 	// Convert ResponseWriter to a writeFlusher
 	type writeFlusher interface {
 		http.ResponseWriter
@@ -168,13 +177,15 @@ func (dochandler *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 
 	slog.Info("Converted to writeFlusher")
 
+	slog.Info("Header before sse", "headers", wf.Header())
 	// Set up event stream connection
 	wf.Header().Set("Content-Type", "text/event-stream")
 	wf.Header().Set("Cache-Control", "no-cache")
 	wf.Header().Set("Connection", "keep-alive")
 	wf.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID")
 	wf.Header().Set("Access-Control-Allow-Origin", "*")
-	wf.WriteHeader(http.StatusOK)
+	//wf.WriteHeader(http.StatusOK)
+	slog.Info("Wrote to header", "headers", wf.Header())
 	wf.Flush()
 
 	slog.Info("Sent subscription headers")
@@ -198,6 +209,7 @@ func (dochandler *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 			wf.Write([]byte(": keep-alive\n\n"))
 			wf.Flush()
 		case event := <-channel:
+			slog.Info("Receiving on channel at", "token", token)
 			wf.Write([]byte(event))
 			wf.Flush()
 		}

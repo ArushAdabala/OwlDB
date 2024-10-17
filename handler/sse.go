@@ -1,4 +1,4 @@
-package sse
+package handler
 
 import (
 	"context"
@@ -18,8 +18,6 @@ import (
 // use neverending for loop for those who are subscribed, if something comes on the channel,
 // send it to them, otherwise if they close the channel, break the loop
 // need to handle deleting subscribers when they log out
-
-// type counter struct{}
 
 type writeFlusher interface {
 	http.ResponseWriter
@@ -70,10 +68,6 @@ func (subf *subscriberFactory) CreateSubscriber(channel chan string, writer writ
 	return sub
 }
 
-// func (em *EventManager) Subscribe(name string, usertoken string) {
-// 	em.subscribers[name] = append(em.subscribers[name], usertoken)
-// }
-
 // effectively a broadcast this way
 func (em *EventManager) Notify(eventName string, path string, contents []byte, id int64) {
 
@@ -88,55 +82,46 @@ func (em *EventManager) Notify(eventName string, path string, contents []byte, i
 
 	//evt.WriteString(fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data1, id))
 	msg := fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data1, id)
+	_, exist := em.subscribers[path]
+	slog.Info("There are subscribers", "subscribers exist", exist, "path", path)
 	if subs, exists := em.subscribers[path]; exists {
+		slog.Info("Sending", "msg", msg)
 		for _, sub := range subs {
 			sub.channel <- msg
+			slog.Info("Sending on channel to", "token", sub.token)
 		}
+		slog.Info("Finished sending notifications for", "path", path)
+	} else {
+		slog.Info("No data has been sent because there are currently no subscribers")
 	}
-
-	slog.Info("Sending", "msg", msg)
 
 	// // Send event
 	// wf.Write(evt.Bytes())
 	// wf.Flush()
 }
 
-// func (em *EventManager) broadcastEvent(name string, eventName string, eventData []byte) {
-// 	// TO-DO: Need to lock access
-// 	if subscribers, exists := em.subscribers[name]; exists {
-// 		eventID := time.Now().UnixMilli()
-// 		for _, sub := range subscribers {
-// 			sub.Notify(sub.wf, eventName, name, eventData, eventID)
-// 		}
-// 	}
-// }
+func (em *EventManager) NotifyDocumentUpdate(path string, docData []byte) {
+	// Broadcast the update event to all subscribers
+	//em.broadcastEvent(path, "update", docData)
+	eventID := time.Now().UnixMilli()
+	em.Notify("update", path, docData, eventID)
+}
+
+func (em *EventManager) NotifyDocumentDelete(path string) {
+	// Broadcast the delete event to all subscribers
+	deleteData, _ := json.Marshal(path)
+	//em.broadcastEvent(path, "delete", deleteData)
+	eventID := time.Now().UnixMilli()
+	em.Notify("delete", path, deleteData, eventID)
+}
 
 func (em *EventManager) AddSubscriber(path string, channel chan string, ctx context.Context, token string) {
 	// TO-DO: Need to lock access
-	// wf, ok := w.(writeFlusher)
-	// if !ok {
-	// 	http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-	// 	return
-	// }
-
+	if _, exists := em.subscribers[path]; !exists {
+		em.subscribers[path] = make([]*Subscriber, 0)
+	}
 	em.subscribers[path] = append(em.subscribers[path], &Subscriber{channel: channel, ctx: ctx, token: token})
-	slog.Info("Subscribed client to", "path", path)
-
-	// ticker := time.NewTicker(15 * time.Second)
-	// defer ticker.Stop()
-
-	// for {
-	// 	select {
-	// 	case <-r.Context().Done():
-	// 		// Client closed the connection
-	// 		slog.Info("Client closed connection")
-	// 		return
-	// 	case <-ticker.C:
-	// 		// Send a comment to keep the connection alive
-	// 		wf.Write([]byte(": keep-alive\n\n"))
-	// 		wf.Flush()
-	// 	}
-	// }
+	slog.Info("Subscribed client to", "path", path, "subscribers", em.subscribers[path])
 }
 
 func (em *EventManager) RemoveSubscriber(path string, channel chan string, ctx context.Context, token string) {
@@ -152,21 +137,9 @@ func (em *EventManager) RemoveSubscriber(path string, channel chan string, ctx c
 	}
 }
 
-// func New() counter {
-// 	return counter{}
-// }
-
-func (em *EventManager) NotifyDocumentUpdate(path string, docData []byte) {
-	// Broadcast the update event to all subscribers
-	//em.broadcastEvent(path, "update", docData)
-	eventID := time.Now().UnixMilli()
-	em.Notify("update", path, docData, eventID)
-}
-
-func (em *EventManager) NotifyDocumentDelete(path string) {
-	// Broadcast the delete event to all subscribers
-	deleteData, _ := json.Marshal(path)
-	//em.broadcastEvent(path, "delete", deleteData)
-	eventID := time.Now().UnixMilli()
-	em.Notify("delete", path, deleteData, eventID)
+func (em *EventManager) IsSubscribed(path string) bool {
+	if _, exists := em.subscribers[path]; exists {
+		return true
+	}
+	return false
 }

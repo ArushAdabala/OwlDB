@@ -52,6 +52,21 @@ func (coll *Collection) GetDocument(w http.ResponseWriter, name string) []byte {
 	return marshalled
 }
 
+func (coll *Collection) GetAllDocObjs(w http.ResponseWriter) []interfaces.Document {
+	results, err := coll.docs.Query(context.Background(), "", "�")
+	if err != nil {
+		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+		return nil
+	}
+
+	doclist := make([]interfaces.Document, 0)
+	for _, pair := range results {
+		document := pair.Value
+		doclist = append(doclist, document)
+	}
+	return doclist
+}
+
 // GetAllDocuments gets all documents contained in the collection's contents. This
 // function's return value should be marshalled and returned to the caller of a GET request
 // on a collection.
