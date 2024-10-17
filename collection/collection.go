@@ -40,43 +40,29 @@ func (coll *Collection) GetDocObject(name string) interfaces.Document {
 
 // GetDocument gets a document's contents from the collection, and returns the mapping which
 // should be marshalled and returned on a GET request. This is in contrast with GetDocObject.
-func (coll *Collection) GetDocument(w http.ResponseWriter, name string) map[string]any {
-	doc, found := coll.docs.Find(name)
-	if !found {
+func (coll *Collection) GetDocument(w http.ResponseWriter, name string) []byte {
+	doc := coll.GetDocObject(name)
+	if doc == nil {
 		return nil
 	}
-
-	var jsonVal jsondata.JSONValue
-	err := json.Unmarshal(doc.GetContent(), &jsonVal)
+	marshalled, err := doc.MarshalJSON()
 	if err != nil {
-		slog.Error("Errored in the middle of unmarshalling for getting a document", "error", err.Error())
-		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return nil
 	}
-
-	return map[string]any{
-		"path": doc.GetReturnPath(),
-		"doc":  jsonVal,
-		"meta": map[string]any{
-			"createdBy":      doc.GetCreatedBy(),
-			"createdAt":      doc.GetCreatedAt(),
-			"lastModifiedBy": doc.GetLastModifiedBy(),
-			"lastModifiedAt": doc.GetLastModifiedAt(),
-		},
-	}
+	return marshalled
 }
 
 // GetAllDocuments gets all documents contained in the collection's contents. This
 // function's return value should be marshalled and returned to the caller of a GET request
 // on a collection.
-func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []map[string]any {
+func (coll *Collection) GetAllDocuments(w http.ResponseWriter) [][]byte {
 	results, err := coll.docs.Query(context.Background(), "", "�")
 	if err != nil {
 		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return nil
 	}
 
-	doclist := make([]map[string]any, 0)
+	doclist := make([][]byte, 0)
 	for _, pair := range results {
 		document := pair.Value
 		var jsonVal jsondata.JSONValue
@@ -87,16 +73,11 @@ func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []map[string]any 
 			return nil
 		}
 
-		doclist = append(doclist, map[string]any{
-			"path": document.GetReturnPath(),
-			"doc":  jsonVal,
-			"meta": map[string]any{
-				"CreatedBy":      document.GetCreatedBy(),
-				"CreatedAt":      document.GetCreatedAt(),
-				"LastModifiedBy": document.GetLastModifiedBy(),
-				"LastModifiedAt": document.GetLastModifiedAt(),
-			},
-		})
+		marshalled, err := document.MarshalJSON()
+		if err != nil {
+			return nil
+		}
+		doclist = append(doclist, marshalled)
 	}
 	return doclist
 }

@@ -109,6 +109,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			return
 		} else {
 			document := container.GetDocument(w, docname)
+			docObj := container.GetDocObject(docname)
 			if document == nil {
 				msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname)
 				http.Error(w, msg, http.StatusNotFound)
@@ -119,6 +120,11 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 					slog.Error("Errored while marshalling document in document GET request", "error", err.Error())
 					http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 					return
+				}
+				mode := r.URL.Query().Get("mode")
+				if mode == "subscribe" {
+					providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+					docObj.Subscribe(providedtoken)
 				}
 				status = http.StatusOK
 			}
