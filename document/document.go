@@ -5,7 +5,6 @@ package document
 import (
 	"encoding/json"
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
@@ -13,18 +12,19 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
+// type writeFlusher interface {
+// 	http.ResponseWriter
+// 	http.Flusher
+// }
+
 // A Document consists of its JSON content, the unalterable metadata, and its
 // associated collections.
 type Document struct {
-	content        []byte
-	metadata       Metadata
-	colls          *skiplist.SkipList[string, interfaces.DocumentContainer]
-	returnPath     string // This is the path that is returned when making a GET request where documents are returned.
-	docSubscribers map[string]*DocSubscribers
-}
-
-type DocSubscribers struct {
-	subscribers map[string]Subscriber
+	content    []byte
+	metadata   Metadata
+	colls      *skiplist.SkipList[string, interfaces.DocumentContainer]
+	returnPath string // This is the path that is returned when making a GET request where documents are returned.
+	//docSubscribers map[string]sseinterface.Subscriber // map of token to document subscribers
 }
 
 // metadata is the data which is set upon a document's creation, and always
@@ -84,6 +84,10 @@ func (doc *Document) AddCollection(name string, coll interfaces.DocumentContaine
 	})
 }
 
+// func (doc *Document) GetDocSubscriber(token string) interfaces.DocumentSubscription {
+// 	return doc.docSubscribers[token]
+// }
+
 func (doc *Document) MarshalJSON() ([]byte, error) {
 	var jsonVal jsondata.JSONValue
 	if err := json.Unmarshal(doc.GetContent(), &jsonVal); err != nil {
@@ -106,13 +110,20 @@ func (doc *Document) MarshalJSON() ([]byte, error) {
 	return json.Marshal(docContents)
 }
 
-func (doc *Document) Subscribe(token string, w http.ResponseWriter) {
-	if doc.subscribers == nil {
-		doc.subscribers = make([]string, 0)
-	}
+// func (doc *Document) Subscribe(token string, wf writeFlusher) {
+// 	if _, exists := doc.docSubscribers[token]; !exists {
+// 		subf := sse.NewFactory()
+// 		sub := subf.CreateSubscriber(make(chan string), wf)
+// 		doc.docSubscribers[token] = sub
+// 	}
 
-	doc.subscribers = append(doc.subscribers, token)
-}
+// 	// need to lock access to this subscription (use skiplists?)
+// 	// subscription := doc.docSubscribers[token]
+// 	// subscription.subscribers[token] = &sub
+// 	slog.Info(fmt.Sprintf("Subscribed token %s to a doc", token))
+
+// 	doc.docSubscribers[token].Notify()
+// }
 
 // Factory for making document instances.
 type docFactory struct {
@@ -136,6 +147,7 @@ func (f docFactory) CreateDocument(content []byte, returnPath string) interfaces
 		},
 		colls:      skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),
 		returnPath: returnPath,
+		//docSubscribers: make(map[string]*DocSubscribers),
 	}
 	return &newDoc
 }

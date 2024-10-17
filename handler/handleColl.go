@@ -127,15 +127,15 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
-			mode := r.URL.Query().Get("mode")
-			if mode == "subscribe" {
-				// for _, doc := range coll.GetAllDocuments(w) {
+			// mode := r.URL.Query().Get("mode")
+			// if mode == "subscribe" {
+			// 	// for _, doc := range coll.GetAllDocuments(w) {
 
-				// }
-				HandleSubscribe(collname, "COLLECTION")
-				// TO-DO: do stuff
-				// add this token to the map of subscribers on this particular collection
-			}
+			// 	// }
+			// 	HandleSubscribe(collname, "COLLECTION")
+			// 	// TO-DO: do stuff
+			// 	// add this token to the map of subscribers on this particular collection
+			// }
 			status = http.StatusOK
 		}
 	case http.MethodPost:

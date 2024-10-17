@@ -9,10 +9,13 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sse"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
 )
 
@@ -21,15 +24,18 @@ import (
 // DocumentHandler should only be instantiated inside of HandleColl or HandleDB, and then HandleDoc will
 // operate on the DocumentHandler.
 type DocumentHandler struct {
-	container   interfaces.DocumentContainer
-	doc         interfaces.Document
-	collFactory interfaces.CollectionFactory
+	container    interfaces.DocumentContainer
+	doc          interfaces.Document
+	collFactory  interfaces.CollectionFactory
+	eventManager sseinterface.EventManager
 }
 
 // NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
 // and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
 func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory) *DocumentHandler {
-	return &DocumentHandler{container: container, doc: doc, collFactory: collFact}
+	emf := sse.NewEventManagerFactory()
+	em := emf.CreateEventManager()
+	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, eventManager: em}
 }
 
 // HandleDoc is a handler function which handles requests on documents, or passes on responsibility
@@ -88,6 +94,9 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				slog.Error("Did not properly add document", "docname", docname, "doc is not nil", doc != nil)
 			}
 
+			// Subscription added
+			dochandler.eventManager.NotifyDocumentUpdate(container.GetDocObject(docname).GetReturnPath(), container.GetDocument(w, docname))
+
 			// Marshal the document's path.
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
@@ -109,7 +118,6 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			return
 		} else {
 			document := container.GetDocument(w, docname)
-			docObj := container.GetDocObject(docname)
 			if document == nil {
 				msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname)
 				http.Error(w, msg, http.StatusNotFound)
@@ -124,7 +132,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				mode := r.URL.Query().Get("mode")
 				if mode == "subscribe" {
 					providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-					docObj.Subscribe(providedtoken)
+					dochandler.ServeHTTP(w, r, container.GetDocObject(docname).GetReturnPath(), providedtoken)
 				}
 				status = http.StatusOK
 			}
@@ -139,6 +147,61 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	// Send a Created status response and the JSON data response.
 	w.WriteHeader(status)
 	w.Write(jsonMessage)
+}
+
+func (dochandler *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, path, token string) {
+	// Check Last-Event-ID
+	// lastEventID := r.Header.Get("Last-Event-ID")
+	// slog.Info("ServeHTTP", "Last-Event-ID", lastEventID)
+
+	// Convert ResponseWriter to a writeFlusher
+	type writeFlusher interface {
+		http.ResponseWriter
+		http.Flusher
+	}
+
+	wf, ok := w.(writeFlusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+
+	slog.Info("Converted to writeFlusher")
+
+	// Set up event stream connection
+	wf.Header().Set("Content-Type", "text/event-stream")
+	wf.Header().Set("Cache-Control", "no-cache")
+	wf.Header().Set("Connection", "keep-alive")
+	wf.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID")
+	wf.Header().Set("Access-Control-Allow-Origin", "*")
+	wf.WriteHeader(http.StatusOK)
+	wf.Flush()
+
+	slog.Info("Sent subscription headers")
+
+	channel := make(chan string)
+	ctx := r.Context()
+	dochandler.eventManager.AddSubscriber(path, channel, ctx, token)
+	defer dochandler.eventManager.RemoveSubscriber(path, channel, r.Context(), token)
+
+	keepAliveTicker := time.NewTicker(15 * time.Second)
+	defer keepAliveTicker.Stop()
+
+	// Loop forever
+	for {
+		select {
+		case <-ctx.Done():
+			// Client closed connection
+			slog.Info("Client closed connection")
+			return
+		case <-keepAliveTicker.C:
+			wf.Write([]byte(": keep-alive\n\n"))
+			wf.Flush()
+		case event := <-channel:
+			wf.Write([]byte(event))
+			wf.Flush()
+		}
+	}
 }
 
 // docBodyCheck is a helper function which handles the validating of a document body

@@ -14,6 +14,11 @@ type DocumentContainer interface {
 	GetAllDocuments(w http.ResponseWriter) [][]byte
 }
 
+type CollectionSubscription interface {
+	Subscribe(token string)
+	Notify()
+}
+
 // Defines methods for creating a new database.
 type DatabaseFactory interface {
 	CreateDatabase() DocumentContainer

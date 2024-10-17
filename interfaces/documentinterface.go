@@ -8,13 +8,14 @@ type Document interface {
 	GetReturnPath() string
 	GetCollection(name string) DocumentContainer
 	AddCollection(name string, coll DocumentContainer)
+	//GetDocSubscriber(token string) DocumentSubscription
 	MarshalJSON() ([]byte, error)
 }
 
-type DocumentSubscription interface {
-	Subscribe(token string)
-	Notify()
-}
+// type DocumentSubscription interface {
+// 	Subscribe(token string)
+// 	Notify()
+// }
 
 // Defines the method to create a new document.
 type DocumentFactory interface {
