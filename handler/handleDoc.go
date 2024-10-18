@@ -26,13 +26,14 @@ import (
 type DocumentHandler struct {
 	container   interfaces.DocumentContainer
 	doc         interfaces.Document
+	body        []byte
 	collFactory interfaces.CollectionFactory
 }
 
 // NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
 // and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
-func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory) *DocumentHandler {
-	return &DocumentHandler{container: container, doc: doc, collFactory: collFact}
+func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory, body []byte) *DocumentHandler {
+	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body}
 }
 
 // HandleDoc is a handler function which handles requests on documents, or passes on responsibility
@@ -64,7 +65,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
 			}
 		}
-		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory())
+		collhandler := NewCollectionHandler(dochandler.doc, coll, dochandler.body, document.NewFactory())
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.HandleColl(w, r) // document will only be followed by collection
 		return
@@ -171,7 +172,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				return
 			}
 
-			status = http.StatusOK
+			status = http.StatusCreated
 		}
 	case http.MethodDelete:
 		container := dochandler.container

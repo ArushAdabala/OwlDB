@@ -59,10 +59,6 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				slog.Info("Need to handle creating a new document")
 				body := dbhandler.body
 				slog.Info("This is the document body in handleDB", "docbody", body, "body length", len(body))
-				// if err != nil {
-				// 	http.Error(w, `"unable to read body"`, http.StatusBadRequest)
-				// 	return
-				// }
 
 				if body == nil {
 					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
@@ -82,7 +78,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}
-		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory())
+		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)
