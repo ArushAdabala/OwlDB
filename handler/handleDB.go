@@ -43,7 +43,8 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 	var err error
 	slog.Info("Handling database now")
 	splitPath := strings.Split(r.URL.Path, "/")
-	dbname := splitPath[1]                                                         // starts with slash so name is at index 1
+	dbname := splitPath[1] // starts with slash so name is at index 1
+	// FIXED: see handleColl
 	if len(splitPath) > 2 && (splitPath[2] != "" || r.Method == http.MethodPost) { // database must be followed by document
 		docname := splitPath[2]
 		doc := dbhandler.db.GetDocObject(docname)
@@ -79,7 +80,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
-		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname {
+		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname { // FIXED: see handleColl
 			slog.Info("Overwriting document on put in handleDB")
 			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath())
 		}

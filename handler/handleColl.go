@@ -20,8 +20,9 @@ import (
 // CollectionHandler should only be instantiated inside of HandleDoc, and then HandleColl will
 // operate on the CollectionHandler.
 type CollectionHandler struct {
-	doc          interfaces.Document
-	coll         interfaces.DocumentContainer
+	doc  interfaces.Document
+	coll interfaces.DocumentContainer
+	// FIXED: Needed access to body because io.ReadAll clears buffers
 	body         []byte
 	docFactory   interfaces.DocumentFactory
 	eventmanager sseinterface.EventManager
@@ -50,6 +51,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 	collname := splitPath[1]
 
 	// Check if the collection is not the stopping place of the request, and pass on responsibilities
+	// FIXED
 	if len(splitPath) >= 3 && (splitPath[2] != "" || r.Method == http.MethodPost) { // A document follows the collection in the path
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname) // URL paths should start with slash
 		docname := splitPath[2]
@@ -85,7 +87,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
-		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname {
+		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname { // FIXED: Need to add AND conditional or it messes up GETS on collections
 			slog.Info("Overwriting document on put in handleColl")
 			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath())
 		}

@@ -24,8 +24,6 @@ type Subscriber struct {
 	ctx     context.Context
 }
 
-// Maybe there is one of these for each structure, and they call notify
-// How do I send each structure's data????? Without coupling?????
 type EventManager struct {
 	// The keys are the paths of the structure they're subscribed to, and the values are the tokens
 	subscribers *skiplist.SkipList[string, []*Subscriber]
@@ -47,9 +45,7 @@ func (emf *EventManagerFactory) CreateEventManager() *EventManager {
 
 // effectively a broadcast this way
 func (em *EventManager) Notify(eventName string, subscriberpath, msgpath string, contents interfaces.DocContent, id int64) {
-	slog.Info("meta search in Notify", "contents", contents)
 	// Create event
-	//var evt bytes.Buffer
 	var data1 string
 	if eventName == "update" {
 		marshalled, err := json.Marshal(contents)
@@ -62,7 +58,6 @@ func (em *EventManager) Notify(eventName string, subscriberpath, msgpath string,
 		data1 = fmt.Sprintf("\"%s\"", msgpath)
 	}
 
-	//evt.WriteString(fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data1, id))
 	msg := fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data1, id)
 	_, exist := em.subscribers.Find(subscriberpath)
 	slog.Info("There are subscribers", "subscribers exist", exist, "subscriber path", subscriberpath)
@@ -76,16 +71,10 @@ func (em *EventManager) Notify(eventName string, subscriberpath, msgpath string,
 	} else {
 		slog.Info("No data has been sent because there are currently no subscribers")
 	}
-
-	// // Send event
-	// wf.Write(evt.Bytes())
-	// wf.Flush()
 }
 
 func (em *EventManager) NotifyDocumentUpdate(path string, docData interfaces.DocContent) {
 	// Broadcast the update event to all subscribers
-	//em.broadcastEvent(path, "update", docData)
-	slog.Info("meta search in NotifyDocumentUpdate", "docdata", docData)
 	eventID := time.Now().UnixMilli()
 	em.Notify("update", path, path, docData, eventID)
 	containerPath := path[:strings.LastIndex(path, "/")+1]
@@ -96,7 +85,6 @@ func (em *EventManager) NotifyDocumentUpdate(path string, docData interfaces.Doc
 func (em *EventManager) NotifyDocumentDelete(path string) {
 	// Broadcast the delete event to all subscribers
 	deleteData, _ := json.Marshal(path)
-	//em.broadcastEvent(path, "delete", deleteData)
 	eventID := time.Now().UnixMilli()
 	em.Notify("delete", path, path, deleteData, eventID)
 	containerPath := path[:strings.LastIndex(path, "/")+1]
@@ -140,74 +128,8 @@ func (em *EventManager) IsSubscribed(path string) bool {
 	return exists
 }
 
-// collection subscription
-// func (collhandler *CollectionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, path, token string) {
-// 	// Convert ResponseWriter to a writeFlusher
-// 	// type writeFlusher interface {
-// 	// 	http.ResponseWriter
-// 	// 	http.Flusher
-// 	// }
-
-// 	wf, ok := w.(writeFlusher)
-// 	if !ok {
-// 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-// 		return
-// 	}
-
-// 	slog.Info("Converted to writeFlusher")
-
-// 	slog.Info("Header before sse", "headers", wf.Header())
-// 	// Set up event stream connection
-// 	wf.Header().Set("Content-Type", "text/event-stream")
-// 	wf.Header().Set("Cache-Control", "no-cache")
-// 	wf.Header().Set("Connection", "keep-alive")
-// 	wf.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID")
-// 	wf.Header().Set("Access-Control-Allow-Origin", "*")
-// 	//wf.WriteHeader(http.StatusOK)
-// 	slog.Info("Wrote to header", "headers", wf.Header())
-// 	wf.Flush()
-
-// 	slog.Info("Sent subscription headers")
-
-// 	channel := make(chan string)
-// 	ctx := r.Context()
-
-// 	collhandler.eventmanager.AddSubscriber(path, channel, ctx, token)
-// 	slog.Info("collection's path when being subscribed to is", "path", path)
-// 	for _, doc := range collhandler.coll.GetAllDocObjs(w) {
-// 		collhandler.eventmanager.AddSubscriber(doc.GetReturnPath(), channel, ctx, token)
-// 		defer collhandler.eventmanager.RemoveSubscriber(doc.GetReturnPath(), channel, r.Context(), token)
-// 	}
-
-// 	keepAliveTicker := time.NewTicker(15 * time.Second)
-// 	defer keepAliveTicker.Stop()
-
-// 	// Loop forever
-// 	for {
-// 		select {
-// 		case <-ctx.Done():
-// 			// Client closed connection
-// 			slog.Info("Client closed connection")
-// 			return
-// 		case <-keepAliveTicker.C:
-// 			wf.Write([]byte(": keep-alive\n\n"))
-// 			wf.Flush()
-// 		case event := <-channel:
-// 			slog.Info("Receiving on channel at", "token", token)
-// 			wf.Write([]byte(event))
-// 			wf.Flush()
-// 		}
-// 	}
-// }
-
-// document subscription
 func (em *EventManager) ServeHTTP(w http.ResponseWriter, r *http.Request, path, token string) {
 	// Convert ResponseWriter to a writeFlusher
-	// type writeFlusher interface {
-	// 	http.ResponseWriter
-	// 	http.Flusher
-	// }
-
 	wf, ok := w.(writeFlusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -232,17 +154,6 @@ func (em *EventManager) ServeHTTP(w http.ResponseWriter, r *http.Request, path, 
 	channel := make(chan string)
 	ctx := r.Context()
 
-	// if strings.HasSuffix(path, "/") { // collection
-	// 	em.AddSubscriber(path, channel, ctx, token)
-	// 	slog.Info("collection's path when being subscribed to is", "path", path)
-	// 	for _, doc := range collhandler.coll.GetAllDocObjs(w) {
-	// 		em.AddSubscriber(doc.GetReturnPath(), channel, ctx, token)
-	// 		defer em.RemoveSubscriber(doc.GetReturnPath(), channel, r.Context(), token)
-	// 	}
-	// } else {
-	// 	em.AddSubscriber(path, channel, ctx, token)
-	// 	defer em.RemoveSubscriber(path, channel, r.Context(), token)
-	// }
 	em.AddSubscriber(path, channel, ctx, token)
 
 	keepAliveTicker := time.NewTicker(15 * time.Second)

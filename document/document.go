@@ -12,11 +12,6 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
-// type writeFlusher interface {
-// 	http.ResponseWriter
-// 	http.Flusher
-// }
-
 // A Document consists of its JSON content, the unalterable metadata, and its
 // associated collections.
 type Document struct {
@@ -31,6 +26,7 @@ type Document struct {
 // metadata is the data which is set upon a document's creation, and always
 // remains part of that document.
 type Metadata struct {
+	// FIXED: This fixes the issue of meta not showing up, because only public fields are exported when marshalling, and this still prevents the wrong capitalization
 	CreatedBy      string `json:"createdBy"`
 	CreatedAt      int    `json:"createdAt"`
 	LastModifiedBy string `json:"lastModifiedBy"`
@@ -91,15 +87,12 @@ func (doc *Document) AddCollection(name string, coll interfaces.DocumentContaine
 	doc.colls.Upsert(name, func(key string, currValue interfaces.DocumentContainer, exists bool) (interfaces.DocumentContainer, error) {
 		return coll, nil
 	})
-	_, found := doc.colls.Find(name)
-	slog.Info("collections was", "found", found, "with coll", name)
 }
 
 func (doc *Document) Marshaller() interfaces.DocContent {
 	var jsonVal jsondata.JSONValue
 	if err := json.Unmarshal(doc.GetContent(), &jsonVal); err != nil {
 		slog.Error("Errored while unmarshalling a single document", "doc contents", doc.GetContent(), "error", err.Error())
-		//http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return nil
 	}
 
@@ -108,7 +101,6 @@ func (doc *Document) Marshaller() interfaces.DocContent {
 		Doc:  jsonVal,
 		Meta: doc.metadata,
 	}
-	slog.Info("Meta search in Marshaller", "meta", doc.metadata)
 	return docContents
 }
 

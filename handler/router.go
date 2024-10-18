@@ -52,7 +52,6 @@ func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFact
 
 // Handle HTTP requests based on method and path length.
 func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at this point is the whole thing
-	//slog.Info("This is the request header at the very start", "req header", r.Header)
 	if r.Method == http.MethodOptions {
 		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -61,7 +60,6 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		w.WriteHeader(http.StatusOK)
 	}
-	//slog.Info("Request header after options", "new req header", r.Header)
 	slog.Info("current method", "r.method", r.Method)
 	// Header for all other requests
 
@@ -76,7 +74,6 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 
 	// Check that provided user has a token in the system
 	providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	//slog.Info("This is the header", "all header", r.Header)
 	slog.Info("This is the header associated with authorization", "auth header", r.Header.Get("Authorization"))
 	slog.Info("This is the provided token", "their token", providedtoken)
 	if !router.usertokenmap.ContainsToken(providedtoken) && r.Method == http.MethodOptions {
@@ -99,11 +96,6 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		}
 	}
 
-	// start with database handling
-	// if path left is just a slash or empty (length 1 or 0), should handle request for database
-	// else see if name of next section is a document or collection in db and pass to that one
-	// if it is a name, but doesn't already exist, should create new based off ending slash
-	// db := router.odb.GetDatabase(splitPath[2]) only need this line if each thing will have its own mux
 	r = r.WithContext(context.WithValue(r.Context(), ContextFullPath("fullPath"), r.URL.Path))
 	r.URL.Path = strings.TrimPrefix(r.URL.Path, "/v1")
 

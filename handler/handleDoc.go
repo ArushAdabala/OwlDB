@@ -25,9 +25,10 @@ import (
 // DocumentHandler should only be instantiated inside of HandleColl or HandleDB, and then HandleDoc will
 // operate on the DocumentHandler.
 type DocumentHandler struct {
-	container    interfaces.DocumentContainer
-	doc          interfaces.Document
-	collFactory  interfaces.CollectionFactory
+	container   interfaces.DocumentContainer
+	doc         interfaces.Document
+	collFactory interfaces.CollectionFactory
+	// FIXED
 	body         []byte
 	eventManager sseinterface.EventManager
 }
@@ -55,6 +56,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 		coll := dochandler.doc.GetCollection(collname)
 		slog.Info("have coll value", "coll", coll)
 		if coll == nil {
+			// FIXED: Need to set headers for errors
 			if len(splitPath) >= 4 && r.Method == http.MethodGet { // get request on a collection or document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
@@ -111,7 +113,6 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 
 			// Subscription added
 			slog.Info("Going to update subscribers to a document", "path", doc.GetReturnPath())
-			slog.Info("Meta search in HandleDoc", "get document value", container.GetDocument(w, docname))
 			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, docname))
 			slog.Info("Finished updating subscribers to a document", "path", doc.GetReturnPath())
 			// Marshal the document's path.
@@ -151,12 +152,8 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 
 				mode := r.URL.Query().Get("mode")
 				if mode == "subscribe" {
-					//w.Header().Set("Content-Type", "text/event-stream")
 					providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-					//go dochandler.ServeHTTP(w, r, container.GetDocObject(docname).GetReturnPath(), providedtoken)
 					dochandler.eventManager.ServeHTTP(w, r, container.GetDocObject(docname).GetFullPath(), providedtoken)
-
-					//return
 				} else {
 					w.Header().Set("Content-Type", "application/json")
 				}
