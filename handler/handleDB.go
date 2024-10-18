@@ -157,7 +157,7 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 			return
 		} else {
 			dbhandler.owldb.DeleteDatabase(dbname)
-			status = http.StatusOK
+			status = http.StatusNoContent
 		}
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

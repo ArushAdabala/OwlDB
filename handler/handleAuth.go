@@ -131,11 +131,13 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNoContent)
 		} else {
 			http.Error(w, `"Missing or invalid bearer token"`, http.StatusUnauthorized)
+			return
 		}
 	case http.MethodOptions:
 		slog.Info("r.Method is OPTIONS in Auth")
 	default:
 		http.Error(w, `"Method not implemented"`, http.StatusForbidden)
+		return
 	}
 }
 
