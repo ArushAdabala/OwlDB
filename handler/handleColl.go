@@ -22,13 +22,14 @@ import (
 type CollectionHandler struct {
 	doc        interfaces.Document
 	coll       interfaces.DocumentContainer
+	body       []byte
 	docFactory interfaces.DocumentFactory
 }
 
 // NewCollectionHandler creates a pointer to a new CollectionHandler with all of its fields initialized
 // and returns that CollectionHandler to the caller. None of the parameters passed should be nil.
-func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentContainer, docFact interfaces.DocumentFactory) *CollectionHandler {
-	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact}
+func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentContainer, body []byte, docFact interfaces.DocumentFactory) *CollectionHandler {
+	return &CollectionHandler{doc: doc, coll: coll, body: body, docFactory: docFact}
 }
 
 // HandleColl is a handler function which handles requests on collections, or passes on responsibility
