@@ -185,10 +185,10 @@ func (s *SkipList[K, V]) Remove(key K) (removedValue V, removed bool) {
 			// Lock the victim node
 			topLevel = victim.level
 			victim.mtx.Lock()
+			defer victim.mtx.Unlock()
 
 			// Check if the node is marked
 			if victim.marked.Load() {
-				victim.mtx.Unlock()
 				return removedValue, false
 			}
 
@@ -210,8 +210,6 @@ func (s *SkipList[K, V]) Remove(key K) (removedValue V, removed bool) {
 			preds[level].next[level].Store(victim.next[level].Load())
 		}
 
-		// Unlock the predecessors
-		victim.mtx.Unlock()
 		s.unlockPredecessors(lockedPreds)
 		val, _ := victim.value.Load().(V)
 		return val, true
