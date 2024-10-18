@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
@@ -82,7 +82,7 @@ func (em *EventManager) notify(eventName string, subscriberpath, msgpath string,
 
 // NotifyDocumentUpdate sets up notifications upon document creation, overwrites, or updates. This
 // method calls notify for the document and containing collection with the event data set up for an update.
-func (em *EventManager) NotifyDocumentUpdate(path string, docData interfaces.DocContent) {
+func (em *EventManager) NotifyDocumentUpdate(path string, docData containers.DocContent) {
 	// Broadcast the update event to all subscribers
 	eventID := time.Now().UnixMilli()
 	marshalled, err := json.Marshal(docData)

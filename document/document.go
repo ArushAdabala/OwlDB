@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
@@ -17,7 +17,7 @@ import (
 type Document struct {
 	content    []byte
 	metadata   Metadata
-	colls      *skiplist.SkipList[string, interfaces.DocumentContainer]
+	colls      *skiplist.SkipList[string, containers.DocumentContainer]
 	returnPath string // This is the path that is returned when making a GET request where documents are returned.
 	//docSubscribers map[string]sseinterface.Subscriber // map of token to document subscribers
 	fullPath string
@@ -75,7 +75,7 @@ func (doc *Document) SetReturnPath(path string) {
 
 // GetCollection gets the collection in the document's map of collections associated
 // with name.
-func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
+func (doc *Document) GetCollection(name string) containers.DocumentContainer {
 	coll, found := doc.colls.Find(name)
 	slog.Info("collections was", "found", found, "with coll", name)
 
@@ -87,13 +87,13 @@ func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
 }
 
 // AddCollection adds coll to the document's map of collections associated with name.
-func (doc *Document) AddCollection(name string, coll interfaces.DocumentContainer) {
-	doc.colls.Upsert(name, func(key string, currValue interfaces.DocumentContainer, exists bool) (interfaces.DocumentContainer, error) {
+func (doc *Document) AddCollection(name string, coll containers.DocumentContainer) {
+	doc.colls.Upsert(name, func(key string, currValue containers.DocumentContainer, exists bool) (containers.DocumentContainer, error) {
 		return coll, nil
 	})
 }
 
-func (doc *Document) Marshaller() interfaces.DocContent {
+func (doc *Document) Marshaller() containers.DocContent {
 	var jsonVal jsondata.JSONValue
 	if err := json.Unmarshal(doc.GetContent(), &jsonVal); err != nil {
 		slog.Error("Errored while unmarshalling a single document", "doc contents", doc.GetContent(), "error", err.Error())
@@ -131,7 +131,7 @@ func NewFactory() *docFactory {
 }
 
 // Creates and returns a new document instance.
-func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string, username string) interfaces.Document {
+func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string, username string) containers.Document {
 	newDoc := Document{
 		content: content,
 		metadata: Metadata{
@@ -140,7 +140,7 @@ func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string, 
 			LastModifiedBy: username,
 			LastModifiedAt: int(time.Now().UnixMilli()),
 		},
-		colls:      skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),
+		colls:      skiplist.NewSkipList[string, containers.DocumentContainer](16, 0.5),
 		returnPath: returnPath,
 		fullPath:   fullPath,
 		//docSubscribers: make(map[string]*DocSubscribers),

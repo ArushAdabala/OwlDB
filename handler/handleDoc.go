@@ -14,8 +14,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
@@ -26,9 +26,9 @@ import (
 // DocumentHandler should only be instantiated inside of HandleColl or HandleDB, and then HandleDoc will
 // operate on the DocumentHandler.
 type DocumentHandler struct {
-	container   interfaces.DocumentContainer
-	doc         interfaces.Document
-	collFactory interfaces.CollectionFactory
+	container   containers.DocumentContainer
+	doc         containers.Document
+	collFactory containers.CollectionFactory
 	// FIXED
 	body         []byte
 	eventManager sseinterface.EventManager
@@ -37,7 +37,7 @@ type DocumentHandler struct {
 
 // NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
 // and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
-func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory, body []byte, em sseinterface.EventManager, username string) *DocumentHandler {
+func NewDocumentHandler(container containers.DocumentContainer, doc containers.Document, collFact containers.CollectionFactory, body []byte, em sseinterface.EventManager, username string) *DocumentHandler {
 	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body, eventManager: em, username: username}
 }
 
@@ -150,7 +150,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 	case http.MethodGet:
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		slog.Info("Headers have been set in document get")
-		var container interfaces.DocumentContainer
+		var container containers.DocumentContainer
 		container = dochandler.container
 		if container == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)

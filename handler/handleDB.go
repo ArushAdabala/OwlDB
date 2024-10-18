@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 )
@@ -23,16 +23,16 @@ import (
 // operate on the DatabaseHandler.
 type DatabaseHandler struct {
 	owldb        odbInterface.OwlDB
-	db           interfaces.DocumentContainer
+	db           containers.DocumentContainer
 	body         []byte
-	docFactory   interfaces.DocumentFactory
+	docFactory   containers.DocumentFactory
 	eventmanager sseinterface.EventManager
 	username     string
 }
 
 // NewDatabaseHandler creates a pointer to a new DatabaseHandler with all of its fields initialized
 // and returns that DatabaseHandler to the caller. None of the parameters passed should be nil.
-func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, body []byte, docFact interfaces.DocumentFactory, em sseinterface.EventManager, username string) *DatabaseHandler {
+func NewDatabaseHandler(owldb odbInterface.OwlDB, db containers.DocumentContainer, body []byte, docFact containers.DocumentFactory, em sseinterface.EventManager, username string) *DatabaseHandler {
 	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em, username: username}
 }
 
@@ -133,7 +133,7 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Type", "application/json")
 		slog.Info("Headers have been set in database get")
 		slog.Info("A get request has been made on this database", "dbname", dbname)
-		var db interfaces.DocumentContainer
+		var db containers.DocumentContainer
 		db = dbhandler.owldb.GetDatabase(dbname)
 		if db == nil {
 			http.Error(w, `"not found"`, http.StatusNotFound)

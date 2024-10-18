@@ -5,20 +5,20 @@ package odb
 import (
 	"net/http"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
 // The OwlDB structure contains a skip list of databases.
 type OwlDB struct {
-	dbs *skiplist.SkipList[string, interfaces.DocumentContainer]
+	dbs *skiplist.SkipList[string, containers.DocumentContainer]
 	mux *http.ServeMux
 }
 
 // Adds a new database to OwlDB.
-func (odb *OwlDB) AddDatabase(name string, db interfaces.DocumentContainer) bool {
-	updated, err := odb.dbs.Upsert(name, func(key string, currValue interfaces.DocumentContainer, exists bool) (interfaces.DocumentContainer, error) {
+func (odb *OwlDB) AddDatabase(name string, db containers.DocumentContainer) bool {
+	updated, err := odb.dbs.Upsert(name, func(key string, currValue containers.DocumentContainer, exists bool) (containers.DocumentContainer, error) {
 		return db, nil
 	})
 	return updated && err == nil
@@ -29,7 +29,7 @@ func (odb *OwlDB) DeleteDatabase(name string) {
 }
 
 // Gets a database from OwlDB.
-func (odb *OwlDB) GetDatabase(name string) interfaces.DocumentContainer {
+func (odb *OwlDB) GetDatabase(name string) containers.DocumentContainer {
 	val, found := odb.dbs.Find(name)
 	if !found {
 		return nil
@@ -50,7 +50,7 @@ func NewFactory() *odbFactory {
 // Creates and returns a new OwlDB instance.
 func (f odbFactory) CreateOwlDB() odbInterface.OwlDB {
 	newodb := OwlDB{
-		dbs: skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),
+		dbs: skiplist.NewSkipList[string, containers.DocumentContainer](16, 0.5),
 		mux: http.NewServeMux(),
 	}
 

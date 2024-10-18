@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertokeninterface"
@@ -19,8 +19,8 @@ import (
 // Holds the OwlDB instance factories to create database and document.
 type Router struct {
 	odb          odbInterface.OwlDB
-	dbfactory    interfaces.DatabaseFactory
-	docfactory   interfaces.DocumentFactory
+	dbfactory    containers.DatabaseFactory
+	docfactory   containers.DocumentFactory
 	usertokenmap usertokeninterface.TokenInterface
 	eventmanager sseinterface.EventManager
 	schemapath   string
@@ -30,7 +30,7 @@ type Router struct {
 type ContextFullPath string
 
 // Initializes a new Router with input factories and returns a HTTP handler.
-func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFactory, docfactory interfaces.DocumentFactory, utm usertokeninterface.TokenInterface, em sseinterface.EventManager, schemapath string) http.Handler {
+func New(odbfactory odbInterface.OwlDBFactory, dbfactory containers.DatabaseFactory, docfactory containers.DocumentFactory, utm usertokeninterface.TokenInterface, em sseinterface.EventManager, schemapath string) http.Handler {
 	odb := odbfactory.CreateOwlDB()
 
 	// Initialize Router with the OwlDB instance and factories.

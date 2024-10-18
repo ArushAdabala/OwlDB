@@ -1,6 +1,6 @@
-// Package interfaces defines the interfaces for the primary structures in the owlDB system,
+// Package containers defines the interfaces for the primary structures in the owlDB system,
 // with functions to be implemented by those concrete structures for management and access purposes.
-package interfaces
+package containers
 
 import (
 	"net/http"

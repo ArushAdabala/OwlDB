@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 )
 
@@ -21,18 +21,18 @@ import (
 // CollectionHandler should only be instantiated inside of HandleDoc, and then HandleColl will
 // operate on the CollectionHandler.
 type CollectionHandler struct {
-	doc  interfaces.Document
-	coll interfaces.DocumentContainer
+	doc  containers.Document
+	coll containers.DocumentContainer
 	// FIXED: Needed access to body because io.ReadAll clears buffers
 	body         []byte
-	docFactory   interfaces.DocumentFactory
+	docFactory   containers.DocumentFactory
 	eventmanager sseinterface.EventManager
 	username     string
 }
 
 // NewCollectionHandler creates a pointer to a new CollectionHandler with all of its fields initialized
 // and returns that CollectionHandler to the caller. None of the parameters passed should be nil.
-func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentContainer, docFact interfaces.DocumentFactory, body []byte, em sseinterface.EventManager, username string) *CollectionHandler {
+func NewCollectionHandler(doc containers.Document, coll containers.DocumentContainer, docFact containers.DocumentFactory, body []byte, em sseinterface.EventManager, username string) *CollectionHandler {
 	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, body: body, eventmanager: em, username: username}
 }
 
@@ -132,7 +132,7 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 	case http.MethodGet:
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		slog.Info("Headers have been set in collection get")
-		var coll interfaces.DocumentContainer
+		var coll containers.DocumentContainer
 		coll = collhandler.coll
 		if coll == nil {
 			w.Header().Set("Content-Type", "application/json")
@@ -156,7 +156,7 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 			}
 
 			allDocs := coll.GetAllDocuments(w)
-			filteredDocs := make([]interfaces.DocContent, 0)
+			filteredDocs := make([]containers.DocContent, 0)
 
 			for _, doc := range allDocs {
 				docName := doc.GetContentPath()[strings.LastIndex(doc.GetContentPath(), "/")+1:]
