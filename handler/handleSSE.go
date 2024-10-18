@@ -1,3 +1,6 @@
+// Package handler implements functions for handling the request path and passing responsibility
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth. handleSSE is a special
+// handler for dealing with subscriptions.
 package handler
 
 import (
@@ -13,29 +16,35 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
+// A writeFlusher is a combined ResponseWriter and Flusher.
 type writeFlusher interface {
 	http.ResponseWriter
 	http.Flusher
 }
 
+// A Subscriber is a representation of a user that is subscribed to a document or collection.
 type Subscriber struct {
-	channel chan string
-	token   string
-	ctx     context.Context
+	channel chan string     // listen for updates on this channel
+	token   string          // the identifier for the subscriber is their token
+	ctx     context.Context // if the client closes their connection, the context is Done
 }
 
+// An EventManager is a manager of all subscribers to all documents and collections.
 type EventManager struct {
 	// The keys are the paths of the structure they're subscribed to, and the values are the tokens
 	subscribers *skiplist.SkipList[string, []*Subscriber]
 }
 
+// An EventManagerFactory is a factory for creating EventManager instances.
 type EventManagerFactory struct{}
 
+// NewEventManagerFactory creates a new instance of EventManagerFactory. This should only be called once during set-up.
 func NewEventManagerFactory() *EventManagerFactory {
 	emf := &EventManagerFactory{}
 	return emf
 }
 
+// CreateEventManager creates a new instance of EventManager. This should only be called once during set-up.
 func (emf *EventManagerFactory) CreateEventManager() *EventManager {
 	em := &EventManager{
 		subscribers: skiplist.NewSkipList[string, []*Subscriber](16, 0.5),
@@ -43,20 +52,23 @@ func (emf *EventManagerFactory) CreateEventManager() *EventManager {
 	return em
 }
 
-// effectively a broadcast this way
-func (em *EventManager) Notify(eventName string, subscriberpath, msgpath string, contents []byte, id int64) {
-	// Create event
-	var data1 string
+// notify is an internal helper function which sends the appropriate event data to all subscribers
+// of a document or collection on their appropriate channels. It is called by the interface methods
+// NotifyDocumentUpdate and NotifyDocumentDelete.
+func (em *EventManager) notify(eventName string, subscriberpath, msgpath string, contents []byte, id int64) {
+	// Create data based on event type
+	var data string
 	if eventName == "update" {
-		data1 = string(contents)
+		data = string(contents)
 	} else if eventName == "delete" {
-		data1 = fmt.Sprintf("\"%s\"", msgpath)
+		data = fmt.Sprintf("\"%s\"", msgpath)
 	}
 
-	msg := fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data1, id)
+	// Build message with appropriate fields
+	msg := fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data, id)
 	_, exist := em.subscribers.Find(subscriberpath)
 	slog.Info("There are subscribers", "subscribers exist", exist, "subscriber path", subscriberpath)
-	if subs, exists := em.subscribers.Find(subscriberpath); exists {
+	if subs, exists := em.subscribers.Find(subscriberpath); exists { // Update subscribers if there are any
 		slog.Info("Sending", "msg", msg)
 		for _, sub := range subs {
 			sub.channel <- msg
@@ -68,6 +80,8 @@ func (em *EventManager) Notify(eventName string, subscriberpath, msgpath string,
 	}
 }
 
+// NotifyDocumentUpdate sets up notifications upon document creation, overwrites, or updates. This
+// method calls notify for the document and containing collection with the event data set up for an update.
 func (em *EventManager) NotifyDocumentUpdate(path string, docData interfaces.DocContent) {
 	// Broadcast the update event to all subscribers
 	eventID := time.Now().UnixMilli()
@@ -76,22 +90,26 @@ func (em *EventManager) NotifyDocumentUpdate(path string, docData interfaces.Doc
 		slog.Error("errored while marshalling doc contents in notify")
 		return
 	}
-	em.Notify("update", path, path, marshalled, eventID)
+	em.notify("update", path, path, marshalled, eventID)
 	containerPath := path[:strings.LastIndex(path, "/")+1]
 	slog.Info("container's path in notify doc update", "container path", containerPath)
-	em.Notify("update", containerPath, path, marshalled, eventID)
+	em.notify("update", containerPath, path, marshalled, eventID)
 }
 
+// NotifyDocumentDelete sets up notifications upon document deletion. This method calls notify
+// for the document and containing collection with the event data set up for a delete.
 func (em *EventManager) NotifyDocumentDelete(path string) {
 	// Broadcast the delete event to all subscribers
 	deleteData, _ := json.Marshal(path)
 	eventID := time.Now().UnixMilli()
-	em.Notify("delete", path, path, deleteData, eventID)
+	em.notify("delete", path, path, deleteData, eventID)
 	containerPath := path[:strings.LastIndex(path, "/")+1]
 	slog.Info("container's path in notify doc delete", "container path", containerPath)
-	em.Notify("delete", containerPath, path, deleteData, eventID)
+	em.notify("delete", containerPath, path, deleteData, eventID)
 }
 
+// AddSubscriber adds a subscriber to the appropriate document or collection in the event manager's
+// skiplist of subscribers. If adding was not successful, it returns false.
 func (em *EventManager) AddSubscriber(path string, channel chan string, ctx context.Context, token string) bool {
 	var subs []*Subscriber
 	var exists bool
@@ -106,6 +124,8 @@ func (em *EventManager) AddSubscriber(path string, channel chan string, ctx cont
 	return updated && err == nil
 }
 
+// RemoveSubscriber removes a subscriber from the appropriate document or collection in the event manager's
+// skiplist of subscribers. If it was unsuccessful, it returns false.
 func (em *EventManager) RemoveSubscriber(path string, channel chan string, ctx context.Context, token string) bool {
 	delsub := &Subscriber{channel: channel, ctx: ctx, token: token}
 	if subs, exists := em.subscribers.Find(path); exists {
@@ -123,11 +143,9 @@ func (em *EventManager) RemoveSubscriber(path string, channel chan string, ctx c
 	return false
 }
 
-func (em *EventManager) IsSubscribed(path string) bool {
-	_, exists := em.subscribers.Find(path)
-	return exists
-}
-
+// ServeHTTP is the handler for all subscriptions and server-sent events. It adds the caller as
+// a subscriber for the appropriate document or collection and starts the infinite loop to listen for
+// notifications.
 func (em *EventManager) ServeHTTP(w http.ResponseWriter, r *http.Request, path, token string) {
 	// Convert ResponseWriter to a writeFlusher
 	wf, ok := w.(writeFlusher)
@@ -145,7 +163,6 @@ func (em *EventManager) ServeHTTP(w http.ResponseWriter, r *http.Request, path, 
 	wf.Header().Set("Connection", "keep-alive")
 	wf.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID")
 	wf.Header().Set("Access-Control-Allow-Origin", "*")
-	//wf.WriteHeader(http.StatusOK)
 	slog.Info("Wrote to header", "headers", wf.Header())
 	wf.Flush()
 
