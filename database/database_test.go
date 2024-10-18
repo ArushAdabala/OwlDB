@@ -3,8 +3,6 @@ package database
 import (
 	"net/http"
 	"testing"
-
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 )
 
 // Mock document type for testing
