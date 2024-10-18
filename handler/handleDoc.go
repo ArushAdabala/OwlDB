@@ -176,6 +176,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 			return
 		} else {
+			slog.Info("About to generate random name")
 			// Ensures that the returned token contains acceptable characters.
 			randName, err := genRandName()
 			if err != nil {
@@ -183,6 +184,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				return
 			}
 
+			// Ensures document with generated name does not already exist
 			for {
 				if container.GetDocument(w, randName) != nil {
 					randName, err = genRandName()
@@ -197,12 +199,14 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 
 			doc := dochandler.doc
 
+			slog.Info("Adding document with randname to container")
 			//doc.NewServeMux(docname, router.handleDoc)
 			ok := container.AddDocument(randName, doc)
 			if !ok {
 				slog.Error("Did not properly add document", "docname", docname, "doc is not nil", doc != nil)
 			}
 
+			slog.Info("About to notify subscribers of document update")
 			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, randName))
 			returnPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 			returnPath += randName

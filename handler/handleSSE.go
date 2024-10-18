@@ -46,7 +46,7 @@ func (emf *EventManagerFactory) CreateEventManager() *EventManager {
 }
 
 // effectively a broadcast this way
-func (em *EventManager) Notify(eventName string, path string, contents interfaces.DocContent, id int64) {
+func (em *EventManager) Notify(eventName string, subscriberpath, msgpath string, contents interfaces.DocContent, id int64) {
 	slog.Info("meta search in Notify", "contents", contents)
 	// Create event
 	//var evt bytes.Buffer
@@ -59,20 +59,20 @@ func (em *EventManager) Notify(eventName string, path string, contents interface
 		}
 		data1 = string(marshalled)
 	} else if eventName == "delete" {
-		data1 = fmt.Sprintf("\"%s\"", path)
+		data1 = fmt.Sprintf("\"%s\"", msgpath)
 	}
 
 	//evt.WriteString(fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data1, id))
 	msg := fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data1, id)
-	_, exist := em.subscribers.Find(path)
-	slog.Info("There are subscribers", "subscribers exist", exist, "path", path)
-	if subs, exists := em.subscribers.Find(path); exists {
+	_, exist := em.subscribers.Find(subscriberpath)
+	slog.Info("There are subscribers", "subscribers exist", exist, "subscriber path", subscriberpath)
+	if subs, exists := em.subscribers.Find(subscriberpath); exists {
 		slog.Info("Sending", "msg", msg)
 		for _, sub := range subs {
 			sub.channel <- msg
 			slog.Info("Sending on channel to", "token", sub.token)
 		}
-		slog.Info("Finished sending notifications for", "path", path)
+		slog.Info("Finished sending notifications for", "message path", msgpath)
 	} else {
 		slog.Info("No data has been sent because there are currently no subscribers")
 	}
@@ -87,10 +87,10 @@ func (em *EventManager) NotifyDocumentUpdate(path string, docData interfaces.Doc
 	//em.broadcastEvent(path, "update", docData)
 	slog.Info("meta search in NotifyDocumentUpdate", "docdata", docData)
 	eventID := time.Now().UnixMilli()
-	em.Notify("update", path, docData, eventID)
+	em.Notify("update", path, path, docData, eventID)
 	containerPath := path[:strings.LastIndex(path, "/")+1]
 	slog.Info("container's path in notify doc update", "container path", containerPath)
-	em.Notify("update", containerPath, docData, eventID)
+	em.Notify("update", containerPath, path, docData, eventID)
 }
 
 func (em *EventManager) NotifyDocumentDelete(path string) {
@@ -98,10 +98,10 @@ func (em *EventManager) NotifyDocumentDelete(path string) {
 	deleteData, _ := json.Marshal(path)
 	//em.broadcastEvent(path, "delete", deleteData)
 	eventID := time.Now().UnixMilli()
-	em.Notify("delete", path, deleteData, eventID)
+	em.Notify("delete", path, path, deleteData, eventID)
 	containerPath := path[:strings.LastIndex(path, "/")+1]
 	slog.Info("container's path in notify doc delete", "container path", containerPath)
-	em.Notify("delete", containerPath, deleteData, eventID)
+	em.Notify("delete", containerPath, path, deleteData, eventID)
 }
 
 func (em *EventManager) AddSubscriber(path string, channel chan string, ctx context.Context, token string) bool {
