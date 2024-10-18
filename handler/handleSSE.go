@@ -106,7 +106,7 @@ func (em *EventManager) NotifyDocumentDelete(path string) {
 	//em.broadcastEvent(path, "delete", deleteData)
 	eventID := time.Now().UnixMilli()
 	em.Notify("delete", path, deleteData, eventID)
-	containerPath := path[:strings.LastIndex(path, "/")]
+	containerPath := path[:strings.LastIndex(path, "/")+1]
 	slog.Info("container's path in notify doc delete", "container path", containerPath)
 	em.Notify("delete", containerPath, deleteData, eventID)
 }

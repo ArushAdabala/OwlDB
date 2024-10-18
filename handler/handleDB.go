@@ -61,10 +61,6 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				slog.Info("Need to handle creating a new document")
 				body := dbhandler.body
 				slog.Info("This is the document body in handleDB", "docbody", body, "body length", len(body))
-				// if err != nil {
-				// 	http.Error(w, `"unable to read body"`, http.StatusBadRequest)
-				// 	return
-				// }
 
 				if body == nil {
 					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
@@ -137,6 +133,9 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			status = http.StatusOK
 		}
 	case http.MethodDelete:
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		slog.Info("Headers have been set in database delete")
 		if dbhandler.owldb.GetDatabase(dbname) == nil {
 			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 			return

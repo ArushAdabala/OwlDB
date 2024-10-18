@@ -154,6 +154,9 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	case http.MethodPost:
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		slog.Info("Headers have been set in document post")
 		// Handle creating a new document.
 		// Get the database, create a new document, and add the document to the database.
 		container := dochandler.container
@@ -188,6 +191,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				slog.Error("Did not properly add document", "docname", docname, "doc is not nil", doc != nil)
 			}
 
+			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, randName))
 			// Marshal the document's path.
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
@@ -210,6 +214,8 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			}
 
 			container.DeleteDocument(docname)
+
+			dochandler.eventManager.NotifyDocumentDelete(container.GetDocObject(docname).GetFullPath())
 			status = http.StatusOK
 		}
 	default:
@@ -238,7 +244,7 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 
 	var jsonValue jsondata.JSONValue
 	if err := json.Unmarshal(body, &jsonValue); err != nil {
-		http.Error(w, `"Invalid JSON"`, http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf(`"Invalid JSON: %v"`, err), http.StatusBadRequest)
 		return nil, false
 	}
 

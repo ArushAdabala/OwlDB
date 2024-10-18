@@ -89,18 +89,6 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.body, collhandler.eventmanager)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
-
-		// for checking subscribers upon new document addition
-		// fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
-		// fullPath = strings.TrimPrefix(fullPath, "/v1/")
-		// collPath := fullPath[:strings.Index(fullPath, fmt.Sprintf("%s/", collname))+len(collname)+1]
-		// slog.Info("this is collpath", "coll path", collPath)
-		// if collhandler.eventmanager.IsSubscribed(collPath) {
-		// 	//channel := make(chan string)
-		// 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		// 	go dochandler.eventManager.ServeHTTP(w, r, doc.GetReturnPath(), token)
-		// 	//collhandler.eventmanager.AddSubscriber(doc.GetReturnPath(), channel, r.Context(), token)
-		// }
 		dochandler.HandleDoc(w, r)
 		return
 	}
@@ -152,7 +140,6 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 
 			status = http.StatusOK
 		}
-	case http.MethodPost:
 	case http.MethodDelete:
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
