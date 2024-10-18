@@ -13,14 +13,6 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
-// Have an ID, make sure it is monotonically increasing, atomic int64
-// Have a map from user tokens to a channel that takes a string
-// Broadcast to all subscribers to that resource; get all subscribers, and send them all
-// that message
-// use neverending for loop for those who are subscribed, if something comes on the channel,
-// send it to them, otherwise if they close the channel, break the loop
-// need to handle deleting subscribers when they log out
-
 type writeFlusher interface {
 	http.ResponseWriter
 	http.Flusher
@@ -55,7 +47,7 @@ func (emf *EventManagerFactory) CreateEventManager() *EventManager {
 
 // effectively a broadcast this way
 func (em *EventManager) Notify(eventName string, path string, contents interfaces.DocContent, id int64) {
-
+	slog.Info("meta search in Notify", "contents", contents)
 	// Create event
 	//var evt bytes.Buffer
 	var data1 string
@@ -93,6 +85,7 @@ func (em *EventManager) Notify(eventName string, path string, contents interface
 func (em *EventManager) NotifyDocumentUpdate(path string, docData interfaces.DocContent) {
 	// Broadcast the update event to all subscribers
 	//em.broadcastEvent(path, "update", docData)
+	slog.Info("meta search in NotifyDocumentUpdate", "docdata", docData)
 	eventID := time.Now().UnixMilli()
 	em.Notify("update", path, docData, eventID)
 	containerPath := path[:strings.LastIndex(path, "/")+1]

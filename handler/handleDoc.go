@@ -93,6 +93,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				existed = true
 			}
 			doc := dochandler.doc
+			slog.Info("Meta search in HandleDoc doc", "doc value", doc)
 			ok := container.AddDocument(docname, doc)
 			if !ok {
 				slog.Error("Did not properly add document", "docname", docname, "doc is not nil", doc != nil)
@@ -100,6 +101,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 
 			// Subscription added
 			slog.Info("Going to update subscribers to a document", "path", doc.GetReturnPath())
+			slog.Info("Meta search in HandleDoc", "get document value", container.GetDocument(w, docname))
 			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, docname))
 			slog.Info("Finished updating subscribers to a document", "path", doc.GetReturnPath())
 			// Marshal the document's path.

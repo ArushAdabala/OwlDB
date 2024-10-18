@@ -104,7 +104,7 @@ func (doc *Document) Marshaller() interfaces.DocContent {
 		Doc:  jsonVal,
 		Meta: doc.metadata,
 	}
-
+	slog.Info("Meta search in Marshaller", "meta", doc.metadata)
 	return docContents
 }
 
