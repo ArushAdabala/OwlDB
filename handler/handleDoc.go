@@ -31,12 +31,13 @@ type DocumentHandler struct {
 	// FIXED
 	body         []byte
 	eventManager sseinterface.EventManager
+	username     string
 }
 
 // NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
 // and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
-func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory, body []byte, em sseinterface.EventManager) *DocumentHandler {
-	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body, eventManager: em}
+func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.Document, collFact interfaces.CollectionFactory, body []byte, em sseinterface.EventManager, username string) *DocumentHandler {
+	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body, eventManager: em, username: username}
 }
 
 // HandleDoc is a handler function which handles requests on documents, or passes on responsibility
@@ -81,7 +82,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				slog.Info("no cases are matching")
 			}
 		}
-		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager)
+		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager, dochandler.username)
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.HandleColl(w, r) // document will only be followed by collection
 		return

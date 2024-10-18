@@ -131,13 +131,13 @@ func NewFactory() *docFactory {
 }
 
 // Creates and returns a new document instance.
-func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string) interfaces.Document {
+func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string, username string) interfaces.Document {
 	newDoc := Document{
 		content: content,
 		metadata: Metadata{
-			CreatedBy:      "default",
+			CreatedBy:      username,
 			CreatedAt:      int(time.Now().UnixMilli()),
-			LastModifiedBy: "default",
+			LastModifiedBy: username,
 			LastModifiedAt: int(time.Now().UnixMilli()),
 		},
 		colls:      skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),

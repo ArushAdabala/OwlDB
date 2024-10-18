@@ -26,12 +26,13 @@ type DatabaseHandler struct {
 	body         []byte
 	docFactory   interfaces.DocumentFactory
 	eventmanager sseinterface.EventManager
+	username     string
 }
 
 // NewDatabaseHandler creates a pointer to a new DatabaseHandler with all of its fields initialized
 // and returns that DatabaseHandler to the caller. None of the parameters passed should be nil.
-func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, body []byte, docFact interfaces.DocumentFactory, em sseinterface.EventManager) *DatabaseHandler {
-	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em}
+func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, body []byte, docFact interfaces.DocumentFactory, em sseinterface.EventManager, username string) *DatabaseHandler {
+	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em, username: username}
 }
 
 // HandleDB is a handler function which handles requests on databases, or passes on responsibility
@@ -85,14 +86,14 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				returnPath := fullPath[strings.Index(fullPath, "/"):]
-				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
+				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath, dbhandler.username)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname { // FIXED: see handleColl
 			slog.Info("Overwriting document on put in handleDB")
-			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath())
+			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), dbhandler.username)
 		}
-		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body, dbhandler.eventmanager)
+		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body, dbhandler.eventmanager, dbhandler.username)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)

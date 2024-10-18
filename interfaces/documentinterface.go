@@ -16,7 +16,7 @@ type Document interface {
 
 // Defines the method to create a new document.
 type DocumentFactory interface {
-	CreateDocument(content []byte, returnPath, fullPath string) Document
+	CreateDocument(content []byte, returnPath, fullPath string, username string) Document
 }
 
 type DocContent interface {

@@ -26,12 +26,13 @@ type CollectionHandler struct {
 	body         []byte
 	docFactory   interfaces.DocumentFactory
 	eventmanager sseinterface.EventManager
+	username     string
 }
 
 // NewCollectionHandler creates a pointer to a new CollectionHandler with all of its fields initialized
 // and returns that CollectionHandler to the caller. None of the parameters passed should be nil.
-func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentContainer, docFact interfaces.DocumentFactory, body []byte, em sseinterface.EventManager) *CollectionHandler {
-	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, body: body, eventmanager: em}
+func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentContainer, docFact interfaces.DocumentFactory, body []byte, em sseinterface.EventManager, username string) *CollectionHandler {
+	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, body: body, eventmanager: em, username: username}
 }
 
 // HandleColl is a handler function which handles requests on collections, or passes on responsibility
@@ -92,14 +93,14 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				returnPath := fullPath[strings.Index(fullPath, "/"):]
-				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
+				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath, collhandler.username)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname { // FIXED: Need to add AND conditional or it messes up GETS on collections
 			slog.Info("Overwriting document on put in handleColl")
-			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath())
+			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), collhandler.username)
 		}
-		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.body, collhandler.eventmanager)
+		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.body, collhandler.eventmanager, collhandler.username)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)

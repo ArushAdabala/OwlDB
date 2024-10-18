@@ -132,7 +132,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
 		}
 	}
-	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory, router.eventmanager)
+	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory, router.eventmanager, router.usertokenmap.GetUsername(providedtoken))
 	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
 	dbHandler.HandleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
 }
