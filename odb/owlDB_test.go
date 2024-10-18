@@ -7,12 +7,69 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odb"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
 )
 
-type mockDocumentContainer struct{}
+// Mocking a simple DocumentContainer for testing.
+type mockDocumentContainer struct {
+	name      string
+	documents map[string]interfaces.Document // Store documents directly
+}
 
-func (m *mockDocumentContainer) SomeMethod() {} // Implement necessary methods for interfaces.DocumentContainer
+// NewMockDocumentContainer initializes a new mockDocumentContainer.
+func NewMockDocumentContainer(name string) *mockDocumentContainer {
+	return &mockDocumentContainer{
+		name:      name,
+		documents: make(map[string]interfaces.Document),
+	}
+}
+
+// AddDocument implements interfaces.DocumentContainer.
+func (m *mockDocumentContainer) AddDocument(name string, doc interfaces.Document) bool {
+	m.documents[name] = doc // Store the document directly
+	return true
+}
+
+// DeleteDocument implements interfaces.DocumentContainer.
+func (m *mockDocumentContainer) DeleteDocument(name string) {
+	delete(m.documents, name)
+}
+
+// GetDocument implements interfaces.DocumentContainer.
+func (m *mockDocumentContainer) GetDocument(w http.ResponseWriter, name string) interfaces.DocContent {
+	if doc, found := m.documents[name]; found {
+		return doc.Marshaller() // Call Marshaller() on the actual document
+	}
+	return nil
+}
+
+// GetDocObject implements interfaces.DocumentContainer.
+func (m *mockDocumentContainer) GetDocObject(name string) interfaces.Document {
+	return m.documents[name] // Return the document directly
+}
+
+// GetAllDocuments implements interfaces.DocumentContainer.
+func (m *mockDocumentContainer) GetAllDocuments(w http.ResponseWriter) []interfaces.DocContent {
+	var allDocs []interfaces.DocContent
+	for _, doc := range m.documents {
+		allDocs = append(allDocs, doc.Marshaller()) // Call Marshaller() on the actual document
+	}
+	return allDocs
+}
+
+// GetAllDocObjs returns all documents as a slice of interfaces.Document.
+func (m *mockDocumentContainer) GetAllDocObjs(http.ResponseWriter) []interfaces.Document {
+	var allDocs []interfaces.Document
+	for _, doc := range m.documents {
+		allDocs = append(allDocs, doc) // Store the document directly
+	}
+	return allDocs
+}
+
+// GetFullPath returns the full path of the mock document container.
+func (m *mockDocumentContainer) GetFullPath() string {
+	return m.name
+}
+
 
 func TestAddDatabase(t *testing.T) {
 	factory := odb.NewFactory()
