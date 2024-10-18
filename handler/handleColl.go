@@ -85,7 +85,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
-		} else if r.Method == http.MethodPut {
+		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname {
 			slog.Info("Overwriting document on put in handleColl")
 			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath())
 		}

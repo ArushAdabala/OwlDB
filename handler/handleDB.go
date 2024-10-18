@@ -79,7 +79,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
-		} else if r.Method == http.MethodPut {
+		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname {
 			slog.Info("Overwriting document on put in handleDB")
 			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath())
 		}
