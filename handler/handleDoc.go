@@ -1,5 +1,6 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth. handleSSE is a special
+// handler for dealing with subscriptions.
 package handler
 
 import (
@@ -40,14 +41,16 @@ func NewDocumentHandler(container interfaces.DocumentContainer, doc interfaces.D
 	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body, eventManager: em, username: username}
 }
 
-// HandleDoc is a handler function which handles requests on documents, or passes on responsibility
+// handleDoc is a handler function which handles requests on documents, or passes on responsibility
 // to the collection that follows the document in the path. The url path should be of the structure
 // /{docname}/... where the document is the first item in the path after a leading slash.
-func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Request) {
+func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var jsonMessage []byte
 	var err error
+
 	slog.Info("Handling document now")
+
 	splitPath := strings.Split(r.URL.Path, "/")
 	docname := splitPath[1]
 	if len(splitPath) > 3 && splitPath[2] != "" { // collection following document in path
@@ -56,24 +59,23 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 		collname := splitPath[2]
 		coll := dochandler.doc.GetCollection(collname)
 		slog.Info("have coll value", "coll", coll)
-		if coll == nil {
-			// FIXED: Need to set headers for errors
-			if len(splitPath) >= 4 && r.Method == http.MethodGet { // get request on a collection or document
+		if coll == nil { // if this is true, it is either a PUT on a collection or an error
+			if len(splitPath) >= 4 && r.Method == http.MethodGet { // GET request on a subsequent collection or document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, fmt.Sprintf(`"unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
 				return
-			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut {
+			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut { // PUT request on a document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 				return
-			} else if len(splitPath) > 4 && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut {
+			} else if len(splitPath) > 4 && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // PUT request on a future collection
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
 				return
-			} else if len(splitPath) == 4 && splitPath[3] == "" {
+			} else if len(splitPath) == 4 && splitPath[3] == "" { // Need to create a new collection
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				coll = dochandler.collFactory.CreateCollection(fullPath)
@@ -84,24 +86,27 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 		}
 		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager, dochandler.username)
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
-		collhandler.HandleColl(w, r) // document will only be followed by collection
+		collhandler.handleColl(w, r) // document will only be followed by collection
 		return
 	}
 
 	slog.Info("Document is end of the path, so processing it now")
+
 	switch r.Method {
 	case http.MethodPut:
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
 		slog.Info("Headers have been set in document put")
 		// Handle creating a new document.
-		// Get the database, create a new document, and add the document to the database.
+
+		// Check if mode is overwrite or nooverwrite.
 		queryParams := r.URL.Query()
 		mode := queryParams.Get("mode")
 		if mode == "" {
 			mode = "overwrite"
 		}
 
+		// Get the container, create a new document, and add the document to the container.
 		container := dochandler.container
 		if container == nil {
 			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
@@ -120,7 +125,6 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			}
 
 			doc := dochandler.doc
-			slog.Info("Meta search in HandleDoc doc", "doc value", doc)
 			ok := container.AddDocument(docname, doc)
 			if !ok {
 				slog.Error("Did not properly add document", "docname", docname, "doc is not nil", doc != nil)

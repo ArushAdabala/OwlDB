@@ -1,5 +1,6 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth. handleSSE is a special
+// handler for dealing with subscriptions.
 package handler
 
 import (
@@ -50,7 +51,7 @@ func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFact
 	return odb.NewServeMux(router.route, auth.handleAuth)
 }
 
-// Handle HTTP requests based on method and path length.
+// route handles HTTP requests based on method and path length.
 func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at this point is the whole thing
 	if r.Method == http.MethodOptions {
 		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
@@ -134,5 +135,5 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	}
 	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory, router.eventmanager, router.usertokenmap.GetUsername(providedtoken))
 	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
-	dbHandler.HandleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
+	dbHandler.handleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
 }

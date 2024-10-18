@@ -1,5 +1,6 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth. handleSSE is a special
+// handler for dealing with subscriptions.
 package handler
 
 import (
@@ -35,26 +36,27 @@ func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContaine
 	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em, username: username}
 }
 
-// HandleDB is a handler function which handles requests on databases, or passes on responsibility
+// handleDB is a handler function which handles requests on databases, or passes on responsibility
 // to the document that follows the database in the path. The url path should be of the structure
 // /{dbname}/... where the database is the first item in the path after a leading slash.
-func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Request) {
+func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Request) {
 	var status int
 	var jsonMessage []byte
 	var err error
+
 	slog.Info("Handling database now")
+
 	splitPath := strings.Split(r.URL.Path, "/")
-	dbname := splitPath[1] // starts with slash so name is at index 1
-	// FIXED: see handleColl
+	dbname := splitPath[1]                                                         // starts with slash so name is at index 1
 	if len(splitPath) > 2 && (splitPath[2] != "" || r.Method == http.MethodPost) { // database must be followed by document
 		docname := splitPath[2]
 		doc := dbhandler.db.GetDocObject(docname)
 		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil)
-		if doc == nil {
+		if doc == nil { // If this is true, it is either a PUT on a document or an error
 			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to get a doc or docs in a collection
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: are errors recursive as well
+				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
 				return
 			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
@@ -81,7 +83,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}
-				// maybe strip single quotes from body
+				// strip single quotes from body
 				strippedBody := bytes.Trim(body, "'")
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
@@ -89,14 +91,14 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath, dbhandler.username)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
-		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname { // FIXED: see handleColl
+		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname {
 			slog.Info("Overwriting document on put in handleDB")
 			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), dbhandler.username)
 		}
 		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body, dbhandler.eventmanager, dbhandler.username)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
-		dochandler.HandleDoc(w, r)
+		dochandler.handleDoc(w, r)
 		return
 	}
 

@@ -1,5 +1,6 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth. handleSSE is a special
+// handler for dealing with subscriptions.
 package handler
 
 import (
@@ -35,10 +36,10 @@ func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentConta
 	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, body: body, eventmanager: em, username: username}
 }
 
-// HandleColl is a handler function which handles requests on collections, or passes on responsibility
+// handleColl is a handler function which handles requests on collections, or passes on responsibility
 // to the document that follows the collection in the path. The url path should be of the structure
 // /{collname}/... where the collection is the first item in the path after a leading slash.
-func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.Request) {
+func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.Request) {
 
 	// Variables for writing the request response
 	var status int
@@ -52,7 +53,6 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 	collname := splitPath[1]
 
 	// Check if the collection is not the stopping place of the request, and pass on responsibilities
-	// FIXED
 	if len(splitPath) >= 3 && (splitPath[2] != "" || r.Method == http.MethodPost) { // A document follows the collection in the path
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname) // URL paths should start with slash
 		docname := splitPath[2]
@@ -103,7 +103,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.body, collhandler.eventmanager, collhandler.username)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
-		dochandler.HandleDoc(w, r)
+		dochandler.handleDoc(w, r)
 		return
 	}
 
@@ -139,6 +139,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
+			// Check for intervals for range query
 			queryParams := r.URL.Query()
 			interval := queryParams.Get("interval")
 			var low, high string
@@ -171,7 +172,9 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
-			mode := r.URL.Query().Get("mode")
+
+			// Check for subscription request
+			mode := queryParams.Get("mode")
 			if mode == "subscribe" {
 				providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 				collhandler.eventmanager.ServeHTTP(w, r, collhandler.coll.GetFullPath(), providedtoken)

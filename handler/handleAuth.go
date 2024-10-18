@@ -1,5 +1,6 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth. handleSSE is a special
+// handler for dealing with subscriptions.
 package handler
 
 import (
@@ -17,7 +18,6 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v5"
 )
 
-// FIXED: There were issues with running tests when having login body file
 const loginschema = `{
 		"$schema": "http://json-schema.org/draft-07/schema#",
 		"type": "object",
@@ -69,7 +69,6 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Info("Here is the unmarshalled login body", "loginBody", jsonValue)
-		// FIXED: Below is all for login schema constant
 		schemaCompiler := jsonschema.NewCompiler()
 		if err := schemaCompiler.AddResource("loginschema.json", strings.NewReader(loginschema)); err != nil {
 			slog.Error("failed to add login schema resource")
@@ -87,7 +86,6 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "JSON validation error", http.StatusBadRequest)
 			return
 		}
-		// FIXED: end of login schema fixes
 
 		type Login struct {
 			Username string `json:"username"`
