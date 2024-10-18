@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
 // Have an ID, make sure it is monotonically increasing, atomic int64
@@ -30,15 +30,11 @@ type Subscriber struct {
 	ctx     context.Context
 }
 
-type subscriberFactory struct{}
-
 // Maybe there is one of these for each structure, and they call notify
 // How do I send each structure's data????? Without coupling?????
 type EventManager struct {
 	// The keys are the paths of the structure they're subscribed to, and the values are the tokens
-	subscribers map[string][]*Subscriber
-	// The keys are the channels of the doc/coll and the values are the tokens
-	channels map[chan string]string
+	subscribers *skiplist.SkipList[string, []*Subscriber]
 }
 
 type EventManagerFactory struct{}
@@ -50,22 +46,9 @@ func NewEventManagerFactory() *EventManagerFactory {
 
 func (emf *EventManagerFactory) CreateEventManager() *EventManager {
 	em := &EventManager{
-		subscribers: make(map[string][]*Subscriber),
-		channels:    make(map[chan string]string),
+		subscribers: skiplist.NewSkipList[string, []*Subscriber](16, 0.5),
 	}
 	return em
-}
-
-func NewFactory() *subscriberFactory {
-	subf := &subscriberFactory{}
-	return subf
-}
-
-func (subf *subscriberFactory) CreateSubscriber(channel chan string, writer writeFlusher) sseinterface.Subscriber {
-	sub := &Subscriber{
-		channel: channel,
-	}
-	return sub
 }
 
 // effectively a broadcast this way
@@ -82,9 +65,9 @@ func (em *EventManager) Notify(eventName string, path string, contents []byte, i
 
 	//evt.WriteString(fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data1, id))
 	msg := fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data1, id)
-	_, exist := em.subscribers[path]
+	_, exist := em.subscribers.Find(path)
 	slog.Info("There are subscribers", "subscribers exist", exist, "path", path)
-	if subs, exists := em.subscribers[path]; exists {
+	if subs, exists := em.subscribers.Find(path); exists {
 		slog.Info("Sending", "msg", msg)
 		for _, sub := range subs {
 			sub.channel <- msg
@@ -115,30 +98,40 @@ func (em *EventManager) NotifyDocumentDelete(path string) {
 	em.Notify("delete", path, deleteData, eventID)
 }
 
-func (em *EventManager) AddSubscriber(path string, channel chan string, ctx context.Context, token string) {
+func (em *EventManager) AddSubscriber(path string, channel chan string, ctx context.Context, token string) bool {
 	// TO-DO: Need to lock access
-	if _, exists := em.subscribers[path]; !exists {
-		em.subscribers[path] = make([]*Subscriber, 0)
+	var subs []*Subscriber
+	var exists bool
+	if subs, exists = em.subscribers.Find(path); !exists {
+		subs = make([]*Subscriber, 0)
 	}
-	em.subscribers[path] = append(em.subscribers[path], &Subscriber{channel: channel, ctx: ctx, token: token})
-	slog.Info("Subscribed client to", "path", path, "subscribers", em.subscribers[path])
+	subs = append(subs, &Subscriber{channel: channel, ctx: ctx, token: token})
+	updated, err := em.subscribers.Upsert(path, func(key string, currValue []*Subscriber, exists bool) ([]*Subscriber, error) {
+		return subs, nil
+	})
+	slog.Info("Subscribed client to", "path", path, "subscribers", subs)
+	return updated && err == nil
 }
 
-func (em *EventManager) RemoveSubscriber(path string, channel chan string, ctx context.Context, token string) {
+func (em *EventManager) RemoveSubscriber(path string, channel chan string, ctx context.Context, token string) bool {
 	delsub := &Subscriber{channel: channel, ctx: ctx, token: token}
-	if subs, exists := em.subscribers[path]; exists {
+	if subs, exists := em.subscribers.Find(path); exists {
 		var newSubs []*Subscriber
 		for _, sub := range subs {
 			if sub != delsub {
 				newSubs = append(newSubs, sub)
 			}
 		}
-		em.subscribers[path] = newSubs
+		updated, err := em.subscribers.Upsert(path, func(key string, currValue []*Subscriber, exists bool) ([]*Subscriber, error) {
+			return newSubs, nil
+		})
+		return updated && err == nil
 	}
+	return false
 }
 
 func (em *EventManager) IsSubscribed(path string) bool {
-	if _, exists := em.subscribers[path]; exists {
+	if _, exists := em.subscribers.Find(path); exists {
 		return true
 	}
 	return false

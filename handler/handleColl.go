@@ -58,7 +58,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		slog.Info("Checking if document is nil", "docname", docname, "doc is nil", doc == nil)
 		if doc == nil { // This is either an error stopping place, or the document is being created
 			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to do something with future colls/docs
-				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: still technically incorrect, i fear that errors are recursive as well
+				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
 				return
 			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
 				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
@@ -97,9 +97,10 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		collPath := fullPath[:strings.Index(fullPath, fmt.Sprintf("%s/", collname))+len(collname)+1]
 		slog.Info("this is collpath", "coll path", collPath)
 		if collhandler.eventmanager.IsSubscribed(collPath) {
-			channel := make(chan string)
+			//channel := make(chan string)
 			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-			collhandler.eventmanager.AddSubscriber(doc.GetReturnPath(), channel, r.Context(), token)
+			go dochandler.ServeHTTP(w, r, doc.GetReturnPath(), token)
+			//collhandler.eventmanager.AddSubscriber(doc.GetReturnPath(), channel, r.Context(), token)
 		}
 		dochandler.HandleDoc(w, r)
 		return

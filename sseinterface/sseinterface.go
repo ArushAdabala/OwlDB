@@ -6,8 +6,8 @@ import (
 )
 
 type EventManager interface {
-	AddSubscriber(path string, channel chan string, ctx context.Context, token string)
-	RemoveSubscriber(path string, channel chan string, ctx context.Context, token string)
+	AddSubscriber(path string, channel chan string, ctx context.Context, token string) bool
+	RemoveSubscriber(path string, channel chan string, ctx context.Context, token string) bool
 	IsSubscribed(path string) bool
 	NotifyDocumentUpdate(path string, docData []byte)
 	NotifyDocumentDelete(path string)
