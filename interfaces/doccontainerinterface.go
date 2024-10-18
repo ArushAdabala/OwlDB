@@ -13,6 +13,7 @@ type DocumentContainer interface {
 	GetDocObject(name string) Document
 	GetAllDocuments(w http.ResponseWriter) [][]byte
 	GetAllDocObjs(w http.ResponseWriter) []Document
+	GetFullPath() string
 }
 
 type CollectionSubscription interface {
@@ -22,10 +23,10 @@ type CollectionSubscription interface {
 
 // Defines methods for creating a new database.
 type DatabaseFactory interface {
-	CreateDatabase() DocumentContainer
+	CreateDatabase(fullPath string) DocumentContainer
 }
 
 // Defines methods for creating a new collection.
 type CollectionFactory interface {
-	CreateCollection() DocumentContainer
+	CreateCollection(fullPath string) DocumentContainer
 }

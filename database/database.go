@@ -15,7 +15,8 @@ import (
 
 // A Database is a structure that uses skiplist instead of map.
 type Database struct {
-	docs *skiplist.SkipList[string, interfaces.Document]
+	docs     *skiplist.SkipList[string, interfaces.Document]
+	fullPath string
 }
 
 // AddDocument adds a new document to the database. If the document was not
@@ -97,6 +98,10 @@ func (db *Database) GetAllDocuments(w http.ResponseWriter) [][]byte {
 	return doclist
 }
 
+func (db *Database) GetFullPath() string {
+	return db.fullPath
+}
+
 // dbFactory is a factory for making database instances.
 type dbFactory struct {
 }
@@ -107,9 +112,10 @@ func NewFactory() *dbFactory {
 }
 
 // CreateDatabase creates and returns a new database instance.
-func (f dbFactory) CreateDatabase() interfaces.DocumentContainer {
+func (f dbFactory) CreateDatabase(fullPath string) interfaces.DocumentContainer {
 	newdb := Database{
-		docs: skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
+		docs:     skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
+		fullPath: fullPath,
 	}
 
 	return &newdb

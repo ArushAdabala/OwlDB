@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
@@ -83,7 +82,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				returnPath := fullPath[strings.Index(fullPath, "/"):]
-				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath)
+				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}
@@ -92,16 +91,16 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 
 		// for checking subscribers upon new document addition
-		fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
-		fullPath = strings.TrimPrefix(fullPath, "/v1/")
-		collPath := fullPath[:strings.Index(fullPath, fmt.Sprintf("%s/", collname))+len(collname)+1]
-		slog.Info("this is collpath", "coll path", collPath)
-		if collhandler.eventmanager.IsSubscribed(collPath) {
-			//channel := make(chan string)
-			token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-			go dochandler.ServeHTTP(w, r, doc.GetReturnPath(), token)
-			//collhandler.eventmanager.AddSubscriber(doc.GetReturnPath(), channel, r.Context(), token)
-		}
+		// fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
+		// fullPath = strings.TrimPrefix(fullPath, "/v1/")
+		// collPath := fullPath[:strings.Index(fullPath, fmt.Sprintf("%s/", collname))+len(collname)+1]
+		// slog.Info("this is collpath", "coll path", collPath)
+		// if collhandler.eventmanager.IsSubscribed(collPath) {
+		// 	//channel := make(chan string)
+		// 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		// 	go dochandler.eventManager.ServeHTTP(w, r, doc.GetReturnPath(), token)
+		// 	//collhandler.eventmanager.AddSubscriber(doc.GetReturnPath(), channel, r.Context(), token)
+		// }
 		dochandler.HandleDoc(w, r)
 		return
 	}
@@ -145,11 +144,8 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 			}
 			mode := r.URL.Query().Get("mode")
 			if mode == "subscribe" {
-				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
-				fullPath = strings.TrimPrefix(fullPath, "/v1/")
-				collPath := fullPath[:strings.Index(fullPath, fmt.Sprintf("%s/", collname))+len(collname)+1]
 				providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-				collhandler.ServeHTTP(w, r, collPath, providedtoken)
+				collhandler.eventmanager.ServeHTTP(w, r, collhandler.coll.GetFullPath(), providedtoken)
 			} else {
 				w.Header().Set("Content-Type", "application/json")
 			}
@@ -166,63 +162,4 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 	// Send a Created status response and the JSON data response.
 	w.WriteHeader(status)
 	w.Write(jsonMessage)
-}
-
-func (collhandler *CollectionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, path, token string) {
-	// Convert ResponseWriter to a writeFlusher
-	type writeFlusher interface {
-		http.ResponseWriter
-		http.Flusher
-	}
-
-	wf, ok := w.(writeFlusher)
-	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-		return
-	}
-
-	slog.Info("Converted to writeFlusher")
-
-	slog.Info("Header before sse", "headers", wf.Header())
-	// Set up event stream connection
-	wf.Header().Set("Content-Type", "text/event-stream")
-	wf.Header().Set("Cache-Control", "no-cache")
-	wf.Header().Set("Connection", "keep-alive")
-	wf.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID")
-	wf.Header().Set("Access-Control-Allow-Origin", "*")
-	//wf.WriteHeader(http.StatusOK)
-	slog.Info("Wrote to header", "headers", wf.Header())
-	wf.Flush()
-
-	slog.Info("Sent subscription headers")
-
-	channel := make(chan string)
-	ctx := r.Context()
-
-	collhandler.eventmanager.AddSubscriber(path, channel, ctx, token)
-	slog.Info("collection's path when being subscribed to is", "path", path)
-	for _, doc := range collhandler.coll.GetAllDocObjs(w) {
-		collhandler.eventmanager.AddSubscriber(doc.GetReturnPath(), channel, ctx, token)
-		defer collhandler.eventmanager.RemoveSubscriber(doc.GetReturnPath(), channel, r.Context(), token)
-	}
-
-	keepAliveTicker := time.NewTicker(15 * time.Second)
-	defer keepAliveTicker.Stop()
-
-	// Loop forever
-	for {
-		select {
-		case <-ctx.Done():
-			// Client closed connection
-			slog.Info("Client closed connection")
-			return
-		case <-keepAliveTicker.C:
-			wf.Write([]byte(": keep-alive\n\n"))
-			wf.Flush()
-		case event := <-channel:
-			slog.Info("Receiving on channel at", "token", token)
-			wf.Write([]byte(event))
-			wf.Flush()
-		}
-	}
 }

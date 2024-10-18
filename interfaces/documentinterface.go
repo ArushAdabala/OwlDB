@@ -8,6 +8,7 @@ type Document interface {
 	GetReturnPath() string
 	GetCollection(name string) DocumentContainer
 	AddCollection(name string, coll DocumentContainer)
+	GetFullPath() string
 	//GetDocSubscriber(token string) DocumentSubscription
 	MarshalJSON() ([]byte, error)
 }
@@ -19,7 +20,7 @@ type Document interface {
 
 // Defines the method to create a new document.
 type DocumentFactory interface {
-	CreateDocument(content []byte, returnPath string) Document
+	CreateDocument(content []byte, returnPath, fullPath string) Document
 }
 
 type Metadata interface {

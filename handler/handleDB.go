@@ -80,7 +80,7 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				returnPath := fullPath[strings.Index(fullPath, "/"):]
-				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath)
+				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}

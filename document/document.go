@@ -25,6 +25,7 @@ type Document struct {
 	colls      *skiplist.SkipList[string, interfaces.DocumentContainer]
 	returnPath string // This is the path that is returned when making a GET request where documents are returned.
 	//docSubscribers map[string]sseinterface.Subscriber // map of token to document subscribers
+	fullPath string
 }
 
 // metadata is the data which is set upon a document's creation, and always
@@ -110,6 +111,10 @@ func (doc *Document) MarshalJSON() ([]byte, error) {
 	return json.Marshal(docContents)
 }
 
+func (doc *Document) GetFullPath() string {
+	return doc.fullPath
+}
+
 // func (doc *Document) Subscribe(token string, wf writeFlusher) {
 // 	if _, exists := doc.docSubscribers[token]; !exists {
 // 		subf := sse.NewFactory()
@@ -136,7 +141,7 @@ func NewFactory() *docFactory {
 }
 
 // Creates and returns a new document instance.
-func (f docFactory) CreateDocument(content []byte, returnPath string) interfaces.Document {
+func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string) interfaces.Document {
 	newDoc := Document{
 		content: content,
 		metadata: Metadata{
@@ -147,6 +152,7 @@ func (f docFactory) CreateDocument(content []byte, returnPath string) interfaces
 		},
 		colls:      skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),
 		returnPath: returnPath,
+		fullPath:   fullPath,
 		//docSubscribers: make(map[string]*DocSubscribers),
 	}
 	return &newDoc

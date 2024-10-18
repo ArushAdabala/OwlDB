@@ -11,6 +11,7 @@ type EventManager interface {
 	IsSubscribed(path string) bool
 	NotifyDocumentUpdate(path string, docData []byte)
 	NotifyDocumentDelete(path string)
+	ServeHTTP(w http.ResponseWriter, r *http.Request, path, token string)
 }
 
 type Subscriber interface {

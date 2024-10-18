@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
@@ -61,7 +60,9 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
 				return
 			} else if len(splitPath) == 4 && splitPath[3] == "" {
-				coll = dochandler.collFactory.CreateCollection()
+				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
+				fullPath = strings.TrimPrefix(fullPath, "/v1/")
+				coll = dochandler.collFactory.CreateCollection(fullPath)
 				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
 			}
 		}
@@ -96,7 +97,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 
 			// Subscription added
 			slog.Info("Going to update subscribers to a document", "path", doc.GetReturnPath())
-			dochandler.eventManager.NotifyDocumentUpdate(doc.GetReturnPath(), container.GetDocument(w, docname))
+			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, docname))
 			slog.Info("Finished updating subscribers to a document", "path", doc.GetReturnPath())
 			// Marshal the document's path.
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
@@ -138,7 +139,7 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 					//w.Header().Set("Content-Type", "text/event-stream")
 					providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 					//go dochandler.ServeHTTP(w, r, container.GetDocObject(docname).GetReturnPath(), providedtoken)
-					dochandler.ServeHTTP(w, r, container.GetDocObject(docname).GetReturnPath(), providedtoken)
+					dochandler.eventManager.ServeHTTP(w, r, container.GetDocObject(docname).GetFullPath(), providedtoken)
 
 					//return
 				} else {
@@ -160,60 +161,6 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	slog.Info("Still writing this header")
 	w.WriteHeader(status)
 	w.Write(jsonMessage)
-}
-
-func (dochandler *DocumentHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, path, token string) {
-	// Convert ResponseWriter to a writeFlusher
-	type writeFlusher interface {
-		http.ResponseWriter
-		http.Flusher
-	}
-
-	wf, ok := w.(writeFlusher)
-	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
-		return
-	}
-
-	slog.Info("Converted to writeFlusher")
-
-	slog.Info("Header before sse", "headers", wf.Header())
-	// Set up event stream connection
-	wf.Header().Set("Content-Type", "text/event-stream")
-	wf.Header().Set("Cache-Control", "no-cache")
-	wf.Header().Set("Connection", "keep-alive")
-	wf.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Last-Event-ID")
-	wf.Header().Set("Access-Control-Allow-Origin", "*")
-	//wf.WriteHeader(http.StatusOK)
-	slog.Info("Wrote to header", "headers", wf.Header())
-	wf.Flush()
-
-	slog.Info("Sent subscription headers")
-
-	channel := make(chan string)
-	ctx := r.Context()
-	dochandler.eventManager.AddSubscriber(path, channel, ctx, token)
-	defer dochandler.eventManager.RemoveSubscriber(path, channel, r.Context(), token)
-
-	keepAliveTicker := time.NewTicker(15 * time.Second)
-	defer keepAliveTicker.Stop()
-
-	// Loop forever
-	for {
-		select {
-		case <-ctx.Done():
-			// Client closed connection
-			slog.Info("Client closed connection")
-			return
-		case <-keepAliveTicker.C:
-			wf.Write([]byte(": keep-alive\n\n"))
-			wf.Flush()
-		case event := <-channel:
-			slog.Info("Receiving on channel at", "token", token)
-			wf.Write([]byte(event))
-			wf.Flush()
-		}
-	}
 }
 
 // docBodyCheck is a helper function which handles the validating of a document body

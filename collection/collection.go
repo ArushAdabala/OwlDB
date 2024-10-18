@@ -15,7 +15,8 @@ import (
 
 // A Collection is a structure which contains a skiplist of documents.
 type Collection struct {
-	docs *skiplist.SkipList[string, interfaces.Document]
+	docs     *skiplist.SkipList[string, interfaces.Document]
+	fullPath string
 }
 
 // AddDocument adds a new document to the collection. If the document was not
@@ -97,6 +98,10 @@ func (coll *Collection) GetAllDocuments(w http.ResponseWriter) [][]byte {
 	return doclist
 }
 
+func (coll *Collection) GetFullPath() string {
+	return coll.fullPath
+}
+
 // A collFactory is a struct for creating new collections.
 type collFactory struct {
 }
@@ -107,9 +112,10 @@ func NewFactory() *collFactory {
 }
 
 // CreateCollection creates a new collection with its document storage initialized.
-func (f collFactory) CreateCollection() interfaces.DocumentContainer {
+func (f collFactory) CreateCollection(fullPath string) interfaces.DocumentContainer {
 	newcoll := Collection{
-		docs: skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
+		docs:     skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
+		fullPath: fullPath,
 	}
 
 	return &newcoll

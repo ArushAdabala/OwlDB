@@ -123,7 +123,9 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 				return
 			}
 		} else if len(splitPath) == 2 {
-			db = router.dbfactory.CreateDatabase()
+			fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
+			fullPath = strings.TrimPrefix(fullPath, "/v1/")
+			db = router.dbfactory.CreateDatabase(fullPath + "/")
 			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
 		}
 	}
