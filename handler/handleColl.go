@@ -50,7 +50,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 	collname := splitPath[1]
 
 	// Check if the collection is not the stopping place of the request, and pass on responsibilities
-	if len(splitPath) >= 3 && splitPath[2] != "" { // A document follows the collection in the path
+	if len(splitPath) >= 3 && (splitPath[2] != "" || r.Method == http.MethodPost) { // A document follows the collection in the path
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname) // URL paths should start with slash
 		docname := splitPath[2]
 		doc := collhandler.coll.GetDocObject(docname)

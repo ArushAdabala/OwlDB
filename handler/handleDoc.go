@@ -192,15 +192,17 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			}
 
 			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, randName))
+			returnPath := r.Context().Value(ContextFullPath("fullPath")).(string)
+			returnPath += randName
 			// Marshal the document's path.
-			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": returnPath})
 			if err != nil {
 				slog.Error("Errored while marshalling document's path", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
 
-			status = http.StatusOK
+			status = http.StatusCreated
 		}
 	case http.MethodDelete:
 		container := dochandler.container

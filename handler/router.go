@@ -56,12 +56,13 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	if r.Method == http.MethodOptions {
 		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Allow", "GET, PUT")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT")
+		w.Header().Set("Allow", "GET, PUT, POST, DELETE")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		w.WriteHeader(http.StatusOK)
 	}
 	//slog.Info("Request header after options", "new req header", r.Header)
+	slog.Info("current method", "r.method", r.Method)
 	// Header for all other requests
 
 	slog.Info("This path", "contains double slashes", strings.Contains(r.URL.Path, "//"))
@@ -81,16 +82,18 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	if !router.usertokenmap.ContainsToken(providedtoken) && r.Method == http.MethodOptions {
 		return
 	} else if !router.usertokenmap.ContainsToken(providedtoken) {
-		http.Error(w, `"Missing or invalid bearer token"`, http.StatusUnauthorized)
+		http.Error(w, `"unauthorized"`, http.StatusUnauthorized)
 		return
 	}
 
 	slog.Info("This user has a valid token", "their token", providedtoken)
 	// If it is a document PUT (or PATCH?) request, check the body of the request first
 	firstSplitPath := strings.Split(r.URL.Path, "/")
+	slog.Info("Split path before any trims is", "split path", firstSplitPath)
 	var body []byte
 	var ok bool
-	if !strings.HasSuffix(r.URL.Path, "/") && r.Method == http.MethodPut && len(firstSplitPath) > 3 {
+	if ((!strings.HasSuffix(r.URL.Path, "/") && r.Method == http.MethodPut) || r.Method == http.MethodPost) && len(firstSplitPath) > 3 {
+		slog.Info("Sending to check the document body")
 		if body, ok = docBodyCheck(w, r.Body, router.schemapath); !ok {
 			return
 		}
