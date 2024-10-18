@@ -6,13 +6,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 )
 
 // A CollectionHandler is a container of the current collection being operated on, the document
@@ -20,18 +20,17 @@ import (
 // CollectionHandler should only be instantiated inside of HandleDoc, and then HandleColl will
 // operate on the CollectionHandler.
 type CollectionHandler struct {
-	doc  interfaces.Document
-	coll interfaces.DocumentContainer
-	// FIXED: Needed access to body because io.ReadAll clears buffers
-	body         []byte
-	docFactory   interfaces.DocumentFactory
-	eventmanager sseinterface.EventManager
+	doc        interfaces.Document
+	coll       interfaces.DocumentContainer
+	body       []byte
+	docFactory interfaces.DocumentFactory
+	schemaPath string
 }
 
 // NewCollectionHandler creates a pointer to a new CollectionHandler with all of its fields initialized
 // and returns that CollectionHandler to the caller. None of the parameters passed should be nil.
-func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentContainer, docFact interfaces.DocumentFactory, body []byte, em sseinterface.EventManager) *CollectionHandler {
-	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, body: body, eventmanager: em}
+func NewCollectionHandler(doc interfaces.Document, coll interfaces.DocumentContainer, docFact interfaces.DocumentFactory, schemaPath string) *CollectionHandler {
+	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, schemaPath: schemaPath}
 }
 
 // HandleColl is a handler function which handles requests on collections, or passes on responsibility
@@ -51,15 +50,14 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 	collname := splitPath[1]
 
 	// Check if the collection is not the stopping place of the request, and pass on responsibilities
-	// FIXED
-	if len(splitPath) >= 3 && (splitPath[2] != "" || r.Method == http.MethodPost) { // A document follows the collection in the path
+	if len(splitPath) >= 3 && splitPath[2] != "" { // A document follows the collection in the path
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname) // URL paths should start with slash
 		docname := splitPath[2]
 		doc := collhandler.coll.GetDocObject(docname)
 		slog.Info("Checking if document is nil", "docname", docname, "doc is nil", doc == nil)
 		if doc == nil { // This is either an error stopping place, or the document is being created
 			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to do something with future colls/docs
-				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
+				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: still technically incorrect, i fear that errors are recursive as well
 				return
 			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
 				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
@@ -67,8 +65,11 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 			} else if len(splitPath) == 3 {
 				// Handle creating a new document.
 				// Read the request body.
-				body := collhandler.body
-				slog.Info("This is the document body in handlecoll", "docbody", body, "body length", len(body))
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					http.Error(w, `"unable to read body"`, http.StatusBadRequest)
+					return
+				}
 
 				if body == nil {
 					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
@@ -79,19 +80,19 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}
+
 				// This sets the path which is returned on GET requests containing this document
 				strippedBody := bytes.Trim(body, "'")
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				returnPath := fullPath[strings.Index(fullPath, "/"):]
-				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
+				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
-		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname { // FIXED: Need to add AND conditional or it messes up GETS on collections
-			slog.Info("Overwriting document on put in handleColl")
-			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath())
+		} else {
+			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath())
 		}
-		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.body, collhandler.eventmanager)
+		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.schemaPath)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)
@@ -101,16 +102,15 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 	slog.Info("Collection is end of the path, so processing it now")
 	switch r.Method {
 	case http.MethodPut:
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Content-Type", "application/json")
-		slog.Info("Headers have been set in collection put")
-		if collhandler.doc.GetCollection(collname) != nil {
+		if collhandler.doc.GetCollection(collname) != nil { // TO-DO: need to get the collection from the appropriate document actually
 			http.Error(w, fmt.Sprintf(`"unable to create collection %s: exists"`, collname), http.StatusBadRequest)
 			return
 		} else {
+			// TO-DO: Create a new collection and add it to appropriate document.
 			coll := collhandler.coll
+			//db.NewServeMux(name, router.handleDB)
 			collhandler.doc.AddCollection(collname, coll)
-			slog.Info("coll was added", "it is nil", collhandler.doc.GetCollection(collname) == nil)
+
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
 				slog.Error("Errored while marshalling collection's path in a PUT request", "error", err.Error())
@@ -121,8 +121,6 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 			status = http.StatusCreated
 		}
 	case http.MethodGet:
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		slog.Info("Headers have been set in collection get")
 		var coll interfaces.DocumentContainer
 		coll = collhandler.coll
 		if coll == nil {
@@ -135,17 +133,23 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
-			mode := r.URL.Query().Get("mode")
-			if mode == "subscribe" {
-				providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-				collhandler.eventmanager.ServeHTTP(w, r, collhandler.coll.GetFullPath(), providedtoken)
-			} else {
-				w.Header().Set("Content-Type", "application/json")
-			}
-
 			status = http.StatusOK
 		}
+	case http.MethodPost:
 	case http.MethodDelete:
+		document := collhandler.doc
+		if document == nil {
+			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			return
+		} else {
+			if document.GetCollection(collname) == nil {
+				http.Error(w, `"Document does not exist"`, http.StatusNotFound)
+				return
+			}
+
+			document.DeleteCollection(collname)
+			status = http.StatusOK
+		}
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return

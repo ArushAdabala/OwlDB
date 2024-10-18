@@ -4,6 +4,7 @@ package collection
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
@@ -12,8 +13,7 @@ import (
 
 // A Collection is a structure which contains a skiplist of documents.
 type Collection struct {
-	docs     *skiplist.SkipList[string, interfaces.Document]
-	fullPath string
+	docs *skiplist.SkipList[string, interfaces.Document]
 }
 
 // AddDocument adds a new document to the collection. If the document was not
@@ -23,6 +23,22 @@ func (coll *Collection) AddDocument(name string, doc interfaces.Document) bool {
 		return doc, nil
 	})
 	return updated && err == nil
+}
+
+// AddDocument adds a new document to the database. If the document was not
+// properly added to the database, it returns false.
+func (coll *Collection) UpdateDocument(name string, content []byte, schemaPath string) (bool, error) {
+	updated, err := coll.docs.Upsert(name, func(key string, currValue interfaces.Document, exists bool) (interfaces.Document, error) {
+		if !exists {
+			return nil, errors.New("document not found")
+		}
+		err := currValue.ApplyPatches(content, schemaPath)
+		if err != nil {
+			return currValue, err
+		}
+		return currValue, nil
+	})
+	return updated, err
 }
 
 // AddDocument adds a new document to the database. If the document was not
@@ -52,21 +68,6 @@ func (coll *Collection) GetDocument(w http.ResponseWriter, name string) interfac
 	return doc.Marshaller()
 }
 
-func (coll *Collection) GetAllDocObjs(w http.ResponseWriter) []interfaces.Document {
-	results, err := coll.docs.Query(context.Background(), "", "�")
-	if err != nil {
-		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-		return nil
-	}
-
-	doclist := make([]interfaces.Document, 0)
-	for _, pair := range results {
-		document := pair.Value
-		doclist = append(doclist, document)
-	}
-	return doclist
-}
-
 // GetAllDocuments gets all documents contained in the collection's contents. This
 // function's return value should be marshalled and returned to the caller of a GET request
 // on a collection.
@@ -90,10 +91,6 @@ func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []interfaces.DocC
 	return doclist
 }
 
-func (coll *Collection) GetFullPath() string {
-	return coll.fullPath
-}
-
 // A collFactory is a struct for creating new collections.
 type collFactory struct {
 }
@@ -104,10 +101,9 @@ func NewFactory() *collFactory {
 }
 
 // CreateCollection creates a new collection with its document storage initialized.
-func (f collFactory) CreateCollection(fullPath string) interfaces.DocumentContainer {
+func (f collFactory) CreateCollection() interfaces.DocumentContainer {
 	newcoll := Collection{
-		docs:     skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
-		fullPath: fullPath,
+		docs: skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
 	}
 
 	return &newcoll

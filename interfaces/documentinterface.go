@@ -8,14 +8,15 @@ type Document interface {
 	GetReturnPath() string
 	GetCollection(name string) DocumentContainer
 	AddCollection(name string, coll DocumentContainer)
-	GetFullPath() string
+	DeleteCollection(name string)
 	Marshaller() DocContent
+	ApplyPatches(patchJSONData []byte, schemaPath string) error
+}
+
+type DocContent interface {
 }
 
 // Defines the method to create a new document.
 type DocumentFactory interface {
-	CreateDocument(content []byte, returnPath, fullPath string) Document
-}
-
-type DocContent interface {
+	CreateDocument(content []byte, returnPath string) Document
 }

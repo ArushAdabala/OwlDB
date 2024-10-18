@@ -13,7 +13,6 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 )
 
 // A DatabaseHandler is a container of the current database being operated on, the overarching
@@ -21,17 +20,17 @@ import (
 // DatabaseHandler should only be instantiated inside of route, and then HandleDB will
 // operate on the DatabaseHandler.
 type DatabaseHandler struct {
-	owldb        odbInterface.OwlDB
-	db           interfaces.DocumentContainer
-	body         []byte
-	docFactory   interfaces.DocumentFactory
-	eventmanager sseinterface.EventManager
+	owldb      odbInterface.OwlDB
+	db         interfaces.DocumentContainer
+	body       []byte
+	docFactory interfaces.DocumentFactory
+	schemaPath string
 }
 
 // NewDatabaseHandler creates a pointer to a new DatabaseHandler with all of its fields initialized
 // and returns that DatabaseHandler to the caller. None of the parameters passed should be nil.
-func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, body []byte, docFact interfaces.DocumentFactory, em sseinterface.EventManager) *DatabaseHandler {
-	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em}
+func NewDatabaseHandler(owldb odbInterface.OwlDB, db interfaces.DocumentContainer, body []byte, docFact interfaces.DocumentFactory, schemaPath string) *DatabaseHandler {
+	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, schemaPath: schemaPath}
 }
 
 // HandleDB is a handler function which handles requests on databases, or passes on responsibility
@@ -43,9 +42,8 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 	var err error
 	slog.Info("Handling database now")
 	splitPath := strings.Split(r.URL.Path, "/")
-	dbname := splitPath[1] // starts with slash so name is at index 1
-	// FIXED: see handleColl
-	if len(splitPath) > 2 && (splitPath[2] != "" || r.Method == http.MethodPost) { // database must be followed by document
+	dbname := splitPath[1]                        // starts with slash so name is at index 1
+	if len(splitPath) > 2 && splitPath[2] != "" { // database must be followed by document
 		docname := splitPath[2]
 		doc := dbhandler.db.GetDocObject(docname)
 		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil)
@@ -62,6 +60,10 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				slog.Info("Need to handle creating a new document")
 				body := dbhandler.body
 				slog.Info("This is the document body in handleDB", "docbody", body, "body length", len(body))
+				// if err != nil {
+				// 	http.Error(w, `"unable to read body"`, http.StatusBadRequest)
+				// 	return
+				// }
 
 				if body == nil {
 					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
@@ -77,14 +79,13 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				returnPath := fullPath[strings.Index(fullPath, "/"):]
-				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
+				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
-		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname { // FIXED: see handleColl
-			slog.Info("Overwriting document on put in handleDB")
-			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath())
+		} else {
+			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath())
 		}
-		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body, dbhandler.eventmanager)
+		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.schemaPath)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)
@@ -94,9 +95,6 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 	slog.Info("Database is end of the path, so processing it now")
 	switch r.Method {
 	case http.MethodPut:
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Content-Type", "application/json")
-		slog.Info("Headers have been set in database put")
 		if dbhandler.owldb.GetDatabase(dbname) != nil {
 			http.Error(w, fmt.Sprintf(`"unable to create database %s: exists"`, dbname), http.StatusBadRequest)
 			return
@@ -118,9 +116,6 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			status = http.StatusCreated
 		}
 	case http.MethodGet:
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Content-Type", "application/json")
-		slog.Info("Headers have been set in database get")
 		slog.Info("A get request has been made on this database", "dbname", dbname)
 		var db interfaces.DocumentContainer
 		db = dbhandler.owldb.GetDatabase(dbname)
@@ -137,9 +132,6 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			status = http.StatusOK
 		}
 	case http.MethodDelete:
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Content-Type", "application/json")
-		slog.Info("Headers have been set in database delete")
 		if dbhandler.owldb.GetDatabase(dbname) == nil {
 			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 			return

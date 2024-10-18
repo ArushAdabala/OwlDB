@@ -4,27 +4,23 @@
 package usertoken
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"time"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertokeninterface"
 )
 
 // UserTokenMap is a struct containing the mapping of usernames to tokens.
 type UserTokenMap struct {
-	userTokens *skiplist.SkipList[string, string]
+	userTokens map[string]string
 }
 
 // AddToken adds the key, value pair of username, token to the contained
 // storage of usernames and their associated tokens. It also lets the caller
 // know if the insertion was successful or not.
 func (ut *UserTokenMap) AddToken(username string, token string) bool {
-	updated, err := ut.userTokens.Upsert(username, func(key string, currValue string, exists bool) (string, error) {
-		return token, nil
-	})
+	ut.userTokens[username] = token
 	// Anonymous function for passing to time.AfterFunc
 	f := func() {
 		if ut.ContainsToken(token) {
@@ -33,7 +29,7 @@ func (ut *UserTokenMap) AddToken(username string, token string) bool {
 	}
 	time.AfterFunc(1*time.Hour, f) // After a 1 hour period, the token is deleted from the system
 	// Need a way to distinguish between tokens provided by given file and tokens created by POST
-	return updated && err == nil
+	return ut.userTokens[username] == token
 }
 
 func (ut *UserTokenMap) AddFileToken(filename string) {
@@ -48,9 +44,7 @@ func (ut *UserTokenMap) AddFileToken(filename string) {
 	}
 
 	for un, token := range tempMap {
-		ut.userTokens.Upsert(un, func(key string, currValue string, exists bool) (string, error) {
-			return token, nil
-		})
+		ut.userTokens[un] = token
 		f := func() {
 			if ut.ContainsToken(token) {
 				ut.RemoveToken(token)
@@ -62,29 +56,18 @@ func (ut *UserTokenMap) AddFileToken(filename string) {
 
 // GetToken gets the token associated with the provided username.
 func (ut *UserTokenMap) GetToken(username string) string {
-	token, found := ut.userTokens.Find(username)
-	if !found {
-		return ""
-	}
-	return token
+	return ut.userTokens[username]
 }
 
 // ContainsToken tells the caller if the passed token exists in
 // the mapping of usernames to tokens. This function should only be called
 // for validating the user.
 func (ut *UserTokenMap) ContainsToken(token string) bool {
-	results, err := ut.userTokens.Query(context.Background(), "", "�")
-	if err != nil {
-		return false
-	}
-
-	for _, pair := range results {
-		atoken := pair.Value
+	for _, atoken := range ut.userTokens {
 		if atoken == token {
 			return true
 		}
 	}
-
 	return false
 }
 
@@ -92,15 +75,9 @@ func (ut *UserTokenMap) ContainsToken(token string) bool {
 // from the internal mapping if it exists. This function should be called when
 // the token has expired inside of AddToken.
 func (ut *UserTokenMap) RemoveToken(token string) {
-	results, err := ut.userTokens.Query(context.Background(), "", "�")
-	if err != nil {
-		return
-	}
-
-	for _, pair := range results {
-		atoken := pair.Value
+	for un, atoken := range ut.userTokens {
 		if atoken == token {
-			ut.userTokens.Remove(pair.Key)
+			delete(ut.userTokens, un)
 		}
 	}
 }
@@ -118,7 +95,7 @@ func NewFactory() *userTokenMapFactory {
 // CreateUserTokenMap creates a new user token map.
 func (utmf userTokenMapFactory) CreateUserTokenMap() usertokeninterface.TokenInterface {
 	newUTMF := &UserTokenMap{
-		userTokens: skiplist.NewSkipList[string, string](16, 0.5),
+		userTokens: make(map[string]string),
 	}
 	return newUTMF
 }

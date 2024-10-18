@@ -4,6 +4,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
@@ -12,17 +13,34 @@ import (
 
 // A Database is a structure that uses skiplist instead of map.
 type Database struct {
-	docs     *skiplist.SkipList[string, interfaces.Document]
-	fullPath string
+	docs *skiplist.SkipList[string, interfaces.Document]
 }
 
 // AddDocument adds a new document to the database. If the document was not
 // properly added to the database, it returns false.
 func (db *Database) AddDocument(name string, doc interfaces.Document) bool {
+	//print the contents of the body
+	//Unmarshal the document content
 	updated, err := db.docs.Upsert(name, func(key string, currValue interfaces.Document, exists bool) (interfaces.Document, error) {
 		return doc, nil
 	})
 	return updated && err == nil
+}
+
+// AddDocument adds a new document to the database. If the document was not
+// properly added to the database, it returns false.
+func (db *Database) UpdateDocument(name string, content []byte, schemaPath string) (bool, error) {
+	updated, err := db.docs.Upsert(name, func(key string, currValue interfaces.Document, exists bool) (interfaces.Document, error) {
+		if !exists {
+			return nil, errors.New("document not found")
+		}
+		err := currValue.ApplyPatches(content, schemaPath)
+		if err != nil {
+			return currValue, err
+		}
+		return currValue, nil
+	})
+	return updated, err
 }
 
 // AddDocument adds a new document to the database. If the document was not
@@ -51,21 +69,6 @@ func (db *Database) GetDocument(w http.ResponseWriter, name string) interfaces.D
 	return doc.Marshaller()
 }
 
-func (db *Database) GetAllDocObjs(w http.ResponseWriter) []interfaces.Document {
-	results, err := db.docs.Query(context.Background(), "", "�")
-	if err != nil {
-		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-		return nil
-	}
-
-	doclist := make([]interfaces.Document, 0)
-	for _, pair := range results {
-		document := pair.Value
-		doclist = append(doclist, document)
-	}
-	return doclist
-}
-
 // GetAllDocuments gets all documents contained in the database's contents. This
 // function's return value should be marshalled and returned to the caller of a GET request
 // on a database.
@@ -89,10 +92,6 @@ func (db *Database) GetAllDocuments(w http.ResponseWriter) []interfaces.DocConte
 	return doclist
 }
 
-func (db *Database) GetFullPath() string {
-	return db.fullPath
-}
-
 // dbFactory is a factory for making database instances.
 type dbFactory struct {
 }
@@ -103,10 +102,9 @@ func NewFactory() *dbFactory {
 }
 
 // CreateDatabase creates and returns a new database instance.
-func (f dbFactory) CreateDatabase(fullPath string) interfaces.DocumentContainer {
+func (f dbFactory) CreateDatabase() interfaces.DocumentContainer {
 	newdb := Database{
-		docs:     skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
-		fullPath: fullPath,
+		docs: skiplist.NewSkipList[string, interfaces.Document](16, 0.5),
 	}
 
 	return &newdb
