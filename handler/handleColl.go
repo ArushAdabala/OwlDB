@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -49,7 +48,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 	collname := splitPath[1]
 
 	// Check if the collection is not the stopping place of the request, and pass on responsibilities
-	if len(splitPath) >= 3 && splitPath[2] != "" { // A document follows the collection in the path
+	if len(splitPath) >= 3 && (splitPath[2] != "" || r.Method == http.MethodPost) { // A document follows the collection in the path
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname) // URL paths should start with slash
 		docname := splitPath[2]
 		doc := collhandler.coll.GetDocObject(docname)
@@ -64,11 +63,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 			} else if len(splitPath) == 3 {
 				// Handle creating a new document.
 				// Read the request body.
-				body, err := io.ReadAll(r.Body)
-				if err != nil {
-					http.Error(w, `"unable to read body"`, http.StatusBadRequest)
-					return
-				}
+				body := collhandler.body
 
 				if body == nil {
 					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
@@ -89,7 +84,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		}
-		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory())
+		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.body)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.HandleDoc(w, r)
