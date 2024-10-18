@@ -44,16 +44,11 @@ func (emf *EventManagerFactory) CreateEventManager() *EventManager {
 }
 
 // effectively a broadcast this way
-func (em *EventManager) Notify(eventName string, subscriberpath, msgpath string, contents interfaces.DocContent, id int64) {
+func (em *EventManager) Notify(eventName string, subscriberpath, msgpath string, contents []byte, id int64) {
 	// Create event
 	var data1 string
 	if eventName == "update" {
-		marshalled, err := json.Marshal(contents)
-		if err != nil {
-			slog.Error("errored while marshalling doc contents in notify")
-			return
-		}
-		data1 = string(marshalled)
+		data1 = string(contents)
 	} else if eventName == "delete" {
 		data1 = fmt.Sprintf("\"%s\"", msgpath)
 	}
@@ -76,10 +71,15 @@ func (em *EventManager) Notify(eventName string, subscriberpath, msgpath string,
 func (em *EventManager) NotifyDocumentUpdate(path string, docData interfaces.DocContent) {
 	// Broadcast the update event to all subscribers
 	eventID := time.Now().UnixMilli()
-	em.Notify("update", path, path, docData, eventID)
+	marshalled, err := json.Marshal(docData)
+	if err != nil {
+		slog.Error("errored while marshalling doc contents in notify")
+		return
+	}
+	em.Notify("update", path, path, marshalled, eventID)
 	containerPath := path[:strings.LastIndex(path, "/")+1]
 	slog.Info("container's path in notify doc update", "container path", containerPath)
-	em.Notify("update", containerPath, path, docData, eventID)
+	em.Notify("update", containerPath, path, marshalled, eventID)
 }
 
 func (em *EventManager) NotifyDocumentDelete(path string) {

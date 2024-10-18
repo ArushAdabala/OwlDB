@@ -138,7 +138,32 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
-			jsonMessage, err = json.Marshal(coll.GetAllDocuments(w)) //Get all documents from the database.
+			queryParams := r.URL.Query()
+			interval := queryParams.Get("interval")
+			var low, high string
+
+			if interval != "" {
+				trimmedInterval := strings.Trim(interval, "[]")
+				bounds := strings.Split(trimmedInterval, ",")
+				if len(bounds) > 0 {
+					low = bounds[0]
+				}
+				if len(bounds) > 1 {
+					high = bounds[1]
+				}
+			}
+
+			allDocs := coll.GetAllDocuments(w)
+			filteredDocs := make([]interfaces.DocContent, 0)
+
+			for _, doc := range allDocs {
+				docName := doc.GetContentPath()[strings.LastIndex(doc.GetContentPath(), "/")+1:]
+				if (low == "" || docName >= low) && (high == "" || docName <= high) {
+					filteredDocs = append(filteredDocs, doc)
+				}
+			}
+
+			jsonMessage, err = json.Marshal(filteredDocs) //Get all documents from the database.
 			if err != nil {
 				w.Header().Set("Content-Type", "application/json")
 				slog.Error("Errored while marshalling all document's on a collection GET request", "error", err.Error())

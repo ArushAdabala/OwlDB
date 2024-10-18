@@ -95,6 +95,12 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 		slog.Info("Headers have been set in document put")
 		// Handle creating a new document.
 		// Get the database, create a new document, and add the document to the database.
+		queryParams := r.URL.Query()
+		mode := queryParams.Get("mode")
+		if mode == "" {
+			mode = "overwrite"
+		}
+
 		container := dochandler.container
 		if container == nil {
 			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
@@ -104,6 +110,14 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			if container.GetDocument(w, docname) != nil {
 				existed = true
 			}
+
+			// Handle "nooverwrite" mode
+			if mode == "nooverwrite" && existed {
+				// Mode is "nooverwrite" and doucment exists, so do not overwrite.
+				http.Error(w, `"Document already exists, cannot overwrite in 'nooverwrite' mode"`, http.StatusConflict) // fix message
+				return
+			}
+
 			doc := dochandler.doc
 			slog.Info("Meta search in HandleDoc doc", "doc value", doc)
 			ok := container.AddDocument(docname, doc)
@@ -266,6 +280,8 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string) ([]byte, bool) {
 	body, err := io.ReadAll(rBody)
 	if err != nil {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
 		http.Error(w, `"unable to read body"`, http.StatusBadRequest)
 		return nil, false
 	}
@@ -275,13 +291,17 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 
 	var jsonValue jsondata.JSONValue
 	if err := json.Unmarshal(body, &jsonValue); err != nil {
-		http.Error(w, fmt.Sprintf(`"Invalid JSON: %v"`, err), http.StatusBadRequest)
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		http.Error(w, fmt.Sprintf(`"body is invalid JSON: %v"`, err), http.StatusBadRequest)
 		return nil, false
 	}
 
 	slog.Info("This is the jsonvalue to be validated", "doc body", jsonValue)
 	validator, err := validator.NewJSONSchemaValidator(schemaPath)
 	if err != nil {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
 		http.Error(w, `"Failed to load schema"`, http.StatusBadRequest)
 		return nil, false
 	}
@@ -289,6 +309,8 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	slog.Info("This is the schema being validated against", "schema", &validator)
 	// This does not give us the required error messages :/
 	if err := jsonValue.Validate(validator.GetSchema()); err != nil {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
 		http.Error(w, `"JSON validation error"`, http.StatusBadRequest)
 		return nil, false
 	}

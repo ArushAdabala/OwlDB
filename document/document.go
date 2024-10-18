@@ -105,7 +105,7 @@ func (doc *Document) Marshaller() interfaces.DocContent {
 		Doc:  jsonVal,
 		Meta: doc.metadata,
 	}
-	return docContents
+	return &docContents
 }
 
 func (doc *Document) GetFullPath() string {
@@ -114,6 +114,10 @@ func (doc *Document) GetFullPath() string {
 
 func (doc *Document) SetFullPath(path string) {
 	doc.fullPath = path
+}
+
+func (docContents *DocContents) GetContentPath() string {
+	return docContents.Path
 }
 
 // Factory for making document instances.

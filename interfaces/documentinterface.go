@@ -20,4 +20,5 @@ type DocumentFactory interface {
 }
 
 type DocContent interface {
+	GetContentPath() string
 }
