@@ -9,25 +9,13 @@ type Document interface {
 	GetCollection(name string) DocumentContainer
 	AddCollection(name string, coll DocumentContainer)
 	GetFullPath() string
-	//GetDocSubscriber(token string) DocumentSubscription
-	MarshalJSON() ([]byte, error)
+	Marshaller() DocContent
 }
-
-// type DocumentSubscription interface {
-// 	Subscribe(token string)
-// 	Notify()
-// }
 
 // Defines the method to create a new document.
 type DocumentFactory interface {
 	CreateDocument(content []byte, returnPath, fullPath string) Document
 }
 
-type Metadata interface {
-	GetCreatedBy() string
-	GetCreatedAt() int
-	GetLastModifiedBy() string
-	GetLastModifiedAt() int
-	SetLastModifiedBy(name string)
-	SetLastModifiedAt(time int)
+type DocContent interface {
 }

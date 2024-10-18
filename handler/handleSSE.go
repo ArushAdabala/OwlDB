@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
@@ -53,13 +54,18 @@ func (emf *EventManagerFactory) CreateEventManager() *EventManager {
 }
 
 // effectively a broadcast this way
-func (em *EventManager) Notify(eventName string, path string, contents []byte, id int64) {
+func (em *EventManager) Notify(eventName string, path string, contents interfaces.DocContent, id int64) {
 
 	// Create event
 	//var evt bytes.Buffer
 	var data1 string
 	if eventName == "update" {
-		data1 = string(contents)
+		marshalled, err := json.Marshal(contents)
+		if err != nil {
+			slog.Error("errored while marshalling doc contents in notify")
+			return
+		}
+		data1 = string(marshalled)
 	} else if eventName == "delete" {
 		data1 = fmt.Sprintf("\"%s\"", path)
 	}
@@ -84,7 +90,7 @@ func (em *EventManager) Notify(eventName string, path string, contents []byte, i
 	// wf.Flush()
 }
 
-func (em *EventManager) NotifyDocumentUpdate(path string, docData []byte) {
+func (em *EventManager) NotifyDocumentUpdate(path string, docData interfaces.DocContent) {
 	// Broadcast the update event to all subscribers
 	//em.broadcastEvent(path, "update", docData)
 	eventID := time.Now().UnixMilli()

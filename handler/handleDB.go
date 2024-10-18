@@ -136,8 +136,14 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 			}
 			status = http.StatusOK
 		}
-	case http.MethodPost:
 	case http.MethodDelete:
+		if dbhandler.owldb.GetDatabase(dbname) == nil {
+			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			return
+		} else {
+			dbhandler.owldb.DeleteDatabase(dbname)
+			status = http.StatusOK
+		}
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return

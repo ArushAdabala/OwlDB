@@ -37,6 +37,12 @@ type Metadata struct {
 	lastModifiedAt int
 }
 
+type DocContents struct {
+	Path string             `json:"path"`
+	Doc  jsondata.JSONValue `json:"doc"`
+	Meta Metadata           `json:"meta"`
+}
+
 // GetContent gets a document's content.
 func (doc *Document) GetContent() []byte {
 	return doc.content
@@ -85,50 +91,26 @@ func (doc *Document) AddCollection(name string, coll interfaces.DocumentContaine
 	})
 }
 
-// func (doc *Document) GetDocSubscriber(token string) interfaces.DocumentSubscription {
-// 	return doc.docSubscribers[token]
-// }
-
-func (doc *Document) MarshalJSON() ([]byte, error) {
+func (doc *Document) Marshaller() interfaces.DocContent {
 	var jsonVal jsondata.JSONValue
 	if err := json.Unmarshal(doc.GetContent(), &jsonVal); err != nil {
 		slog.Error("Errored while unmarshalling a single document", "doc contents", doc.GetContent(), "error", err.Error())
 		//http.Error(w, `"internal server error"`, http.StatusInternalServerError)
-		return nil, nil
+		return nil
 	}
 
-	type DocContents struct {
-		Path string             `json:"path"`
-		Doc  jsondata.JSONValue `json:"doc"`
-		Meta Metadata           `json:"meta"`
-	}
 	var docContents = DocContents{
 		Path: doc.GetReturnPath(),
 		Doc:  jsonVal,
 		Meta: doc.metadata,
 	}
 
-	return json.Marshal(docContents)
+	return docContents
 }
 
 func (doc *Document) GetFullPath() string {
 	return doc.fullPath
 }
-
-// func (doc *Document) Subscribe(token string, wf writeFlusher) {
-// 	if _, exists := doc.docSubscribers[token]; !exists {
-// 		subf := sse.NewFactory()
-// 		sub := subf.CreateSubscriber(make(chan string), wf)
-// 		doc.docSubscribers[token] = sub
-// 	}
-
-// 	// need to lock access to this subscription (use skiplists?)
-// 	// subscription := doc.docSubscribers[token]
-// 	// subscription.subscribers[token] = &sub
-// 	slog.Info(fmt.Sprintf("Subscribed token %s to a doc", token))
-
-// 	doc.docSubscribers[token].Notify()
-// }
 
 // Factory for making document instances.
 type docFactory struct {

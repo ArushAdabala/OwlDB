@@ -4,12 +4,9 @@ package collection
 
 import (
 	"context"
-	"encoding/json"
-	"log/slog"
 	"net/http"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
@@ -28,6 +25,12 @@ func (coll *Collection) AddDocument(name string, doc interfaces.Document) bool {
 	return updated && err == nil
 }
 
+// AddDocument adds a new document to the database. If the document was not
+// properly added to the database, it returns false.
+func (coll *Collection) DeleteDocument(name string) {
+	coll.docs.Remove(name)
+}
+
 // GetDocObject returns the document object associated with name in
 // the collection. This is in contrast to GetDocument.
 func (coll *Collection) GetDocObject(name string) interfaces.Document {
@@ -41,16 +44,12 @@ func (coll *Collection) GetDocObject(name string) interfaces.Document {
 
 // GetDocument gets a document's contents from the collection, and returns the mapping which
 // should be marshalled and returned on a GET request. This is in contrast with GetDocObject.
-func (coll *Collection) GetDocument(w http.ResponseWriter, name string) []byte {
+func (coll *Collection) GetDocument(w http.ResponseWriter, name string) interfaces.DocContent {
 	doc := coll.GetDocObject(name)
 	if doc == nil {
 		return nil
 	}
-	marshalled, err := doc.MarshalJSON()
-	if err != nil {
-		return nil
-	}
-	return marshalled
+	return doc.Marshaller()
 }
 
 func (coll *Collection) GetAllDocObjs(w http.ResponseWriter) []interfaces.Document {
@@ -71,29 +70,22 @@ func (coll *Collection) GetAllDocObjs(w http.ResponseWriter) []interfaces.Docume
 // GetAllDocuments gets all documents contained in the collection's contents. This
 // function's return value should be marshalled and returned to the caller of a GET request
 // on a collection.
-func (coll *Collection) GetAllDocuments(w http.ResponseWriter) [][]byte {
+func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []interfaces.DocContent {
 	results, err := coll.docs.Query(context.Background(), "", "�")
 	if err != nil {
 		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 		return nil
 	}
 
-	doclist := make([][]byte, 0)
+	doclist := make([]interfaces.DocContent, 0)
 	for _, pair := range results {
-		document := pair.Value
-		var jsonVal jsondata.JSONValue
-		err := json.Unmarshal(document.GetContent(), &jsonVal)
-		if err != nil {
-			slog.Error("Errored in the middle of unmarshalling a document's contents", "docname", pair.Key, "error", err.Error())
-			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+		doc := pair.Value
+		if doc == nil {
 			return nil
 		}
 
-		marshalled, err := document.MarshalJSON()
-		if err != nil {
-			return nil
-		}
-		doclist = append(doclist, marshalled)
+		doclist = append(doclist, doc.Marshaller())
+
 	}
 	return doclist
 }
