@@ -28,12 +28,13 @@ type CollectionHandler struct {
 	docFactory   containers.DocumentFactory
 	eventmanager sseinterface.EventManager
 	username     string
+	schemaPath   string
 }
 
 // NewCollectionHandler creates a pointer to a new CollectionHandler with all of its fields initialized
 // and returns that CollectionHandler to the caller. None of the parameters passed should be nil.
-func NewCollectionHandler(doc containers.Document, coll containers.DocumentContainer, docFact containers.DocumentFactory, body []byte, em sseinterface.EventManager, username string) *CollectionHandler {
-	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, body: body, eventmanager: em, username: username}
+func NewCollectionHandler(doc containers.Document, coll containers.DocumentContainer, docFact containers.DocumentFactory, body []byte, em sseinterface.EventManager, username string, schemaPath string) *CollectionHandler {
+	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, body: body, eventmanager: em, username: username, schemaPath: schemaPath}
 }
 
 // handleColl is a handler function which handles requests on collections, or passes on responsibility
@@ -100,7 +101,7 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 			slog.Info("Overwriting document on put in handleColl")
 			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), collhandler.username)
 		}
-		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.body, collhandler.eventmanager, collhandler.username)
+		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.body, collhandler.eventmanager, collhandler.username, collhandler.schemaPath)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.handleDoc(w, r)
@@ -185,6 +186,19 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 			status = http.StatusOK
 		}
 	case http.MethodDelete:
+		document := collhandler.doc
+		if document == nil {
+			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			return
+		} else {
+			if document.GetCollection(collname) == nil {
+				http.Error(w, `"Document does not exist"`, http.StatusNotFound)
+				return
+			}
+
+			document.DeleteCollection(collname)
+			status = http.StatusOK
+		}
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return

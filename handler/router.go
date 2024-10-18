@@ -56,8 +56,8 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	if r.Method == http.MethodOptions {
 		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Allow", "GET, PUT, POST, DELETE")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE")
+		w.Header().Set("Allow", "GET, PUT, POST, DELETE, PATCH")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, PATCH")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		w.WriteHeader(http.StatusOK)
 	}
@@ -133,7 +133,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
 		}
 	}
-	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory, router.eventmanager, router.usertokenmap.GetUsername(providedtoken))
+	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory, router.eventmanager, router.usertokenmap.GetUsername(providedtoken), router.schemapath)
 	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
 	dbHandler.handleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
 }

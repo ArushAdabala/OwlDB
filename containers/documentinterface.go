@@ -9,9 +9,11 @@ type Document interface {
 	SetReturnPath(path string)
 	GetCollection(name string) DocumentContainer
 	AddCollection(name string, coll DocumentContainer)
+	DeleteCollection(name string)
 	GetFullPath() string
 	SetFullPath(path string)
 	Marshaller() DocContent
+	ApplyPatches(patchJSONData []byte, schemaPath string, username string) error
 }
 
 // Defines the method to create a new document.

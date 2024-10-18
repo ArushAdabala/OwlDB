@@ -9,6 +9,7 @@ import (
 // Defines methods for requests regarding documents.
 type DocumentContainer interface {
 	AddDocument(name string, doc Document) bool
+	UpdateDocument(name string, content []byte, schemaPath string, username string) (bool, error)
 	DeleteDocument(name string)
 	GetDocument(w http.ResponseWriter, name string) DocContent
 	GetDocObject(name string) Document

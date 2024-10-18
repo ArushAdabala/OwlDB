@@ -4,6 +4,7 @@ package collection
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
@@ -23,6 +24,20 @@ func (coll *Collection) AddDocument(name string, doc containers.Document) bool {
 		return doc, nil
 	})
 	return updated && err == nil
+}
+
+func (coll *Collection) UpdateDocument(name string, content []byte, schemaPath string, username string) (bool, error) {
+	updated, err := coll.docs.Upsert(name, func(key string, currValue containers.Document, exists bool) (containers.Document, error) {
+		if !exists {
+			return nil, errors.New("document not found")
+		}
+		err := currValue.ApplyPatches(content, schemaPath, username)
+		if err != nil {
+			return currValue, err
+		}
+		return currValue, nil
+	})
+	return updated, err
 }
 
 // DeleteDocument deletes the document associated with name from the database.

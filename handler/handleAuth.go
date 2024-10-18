@@ -88,7 +88,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 		}
 
 		type Login struct {
-			Username string `json:"username"`
+			Username string
 		}
 		var login Login
 		if err := json.Unmarshal(loginBody, &login); err != nil {

@@ -28,12 +28,13 @@ type DatabaseHandler struct {
 	docFactory   containers.DocumentFactory
 	eventmanager sseinterface.EventManager
 	username     string
+	schemaPath   string
 }
 
 // NewDatabaseHandler creates a pointer to a new DatabaseHandler with all of its fields initialized
 // and returns that DatabaseHandler to the caller. None of the parameters passed should be nil.
-func NewDatabaseHandler(owldb odbInterface.OwlDB, db containers.DocumentContainer, body []byte, docFact containers.DocumentFactory, em sseinterface.EventManager, username string) *DatabaseHandler {
-	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em, username: username}
+func NewDatabaseHandler(owldb odbInterface.OwlDB, db containers.DocumentContainer, body []byte, docFact containers.DocumentFactory, em sseinterface.EventManager, username string, schemaPath string) *DatabaseHandler {
+	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em, username: username, schemaPath: schemaPath}
 }
 
 // handleDB is a handler function which handles requests on databases, or passes on responsibility
@@ -95,7 +96,7 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 			slog.Info("Overwriting document on put in handleDB")
 			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), dbhandler.username)
 		}
-		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body, dbhandler.eventmanager, dbhandler.username)
+		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body, dbhandler.eventmanager, dbhandler.username, dbhandler.schemaPath)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.handleDoc(w, r)

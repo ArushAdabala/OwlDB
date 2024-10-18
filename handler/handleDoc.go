@@ -19,6 +19,7 @@ import (
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
+	"github.com/santhosh-tekuri/jsonschema/v5"
 )
 
 // A DocumentHandler is a container of the current document being operated on, the structure
@@ -26,19 +27,52 @@ import (
 // DocumentHandler should only be instantiated inside of HandleColl or HandleDB, and then HandleDoc will
 // operate on the DocumentHandler.
 type DocumentHandler struct {
-	container   containers.DocumentContainer
-	doc         containers.Document
-	collFactory containers.CollectionFactory
-	// FIXED
+	container    containers.DocumentContainer
+	doc          containers.Document
+	collFactory  containers.CollectionFactory
 	body         []byte
 	eventManager sseinterface.EventManager
 	username     string
+	schemaPath   string
 }
+
+type PatchBody struct {
+	Path    string `json:"uri"`
+	Updated bool   `json:"patchfailed"`
+	Msg     string `json:"message"`
+}
+
+const PatchSchema = `{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"type": "array",
+	"items": {
+	  "type": "object",
+	  "required": ["op", "path", "value"],
+	  "properties": {
+		"op": {
+		  "type": "string",
+		  "enum": ["ArrayAdd", "ArrayRemove", "ObjectAdd"],
+		  "description": "The operation to be performed on the JSON value."
+		},
+		"path": {
+		  "type": "string",
+		  "pattern": "^(\/([^/~]|~0|~1)*)*$",
+		  "description": "A JSON pointer that specifies the element of the JSON value to be modified."
+		},
+		"value": {
+		  "type": ["object", "array", "string", "number", "boolean", "null"],
+		  "description": "The JSON value that should be added or removed."
+		}
+	  },
+	  "additionalProperties": false
+	},
+	"description": "A JSON schema defining the format for an array of patch operations to modify a JSON document."
+  }`
 
 // NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
 // and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
-func NewDocumentHandler(container containers.DocumentContainer, doc containers.Document, collFact containers.CollectionFactory, body []byte, em sseinterface.EventManager, username string) *DocumentHandler {
-	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body, eventManager: em, username: username}
+func NewDocumentHandler(container containers.DocumentContainer, doc containers.Document, collFact containers.CollectionFactory, body []byte, em sseinterface.EventManager, username string, schemaPath string) *DocumentHandler {
+	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body, eventManager: em, username: username, schemaPath: schemaPath}
 }
 
 // handleDoc is a handler function which handles requests on documents, or passes on responsibility
@@ -84,7 +118,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 				slog.Info("no cases are matching")
 			}
 		}
-		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager, dochandler.username)
+		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager, dochandler.username, dochandler.schemaPath)
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.handleColl(w, r) // document will only be followed by collection
 		return
@@ -268,6 +302,57 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 			dochandler.eventManager.NotifyDocumentDelete(deleteInfo)
 			status = http.StatusNoContent
 		}
+	case http.MethodPatch:
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		patches, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+			return
+		}
+
+		var jsonValue jsondata.JSONValue
+		if err := json.Unmarshal(patches, &jsonValue); err != nil {
+			http.Error(w, "Invalid JSON", http.StatusBadRequest)
+			return
+		}
+		slog.Info("Here is the unmarshalled login body", "loginBody", jsonValue)
+
+		schemaCompiler := jsonschema.NewCompiler()
+		if err := schemaCompiler.AddResource("loginschema.json", strings.NewReader(PatchSchema)); err != nil {
+			slog.Error("failed to add login schema resource")
+			http.Error(w, `"Internal server error"`, http.StatusInternalServerError)
+			return
+		}
+		schema, err := schemaCompiler.Compile("loginschema.json")
+		if err != nil {
+			http.Error(w, "Failed to load schema", http.StatusBadRequest)
+			return
+		}
+		if err := jsonValue.Validate(schema); err != nil {
+			slog.Error("Errored while validating login body", "error", err.Error())
+			http.Error(w, "JSON validation error", http.StatusBadRequest)
+			return
+		}
+
+		msg := `"patches applied"`
+		updated, err := dochandler.container.UpdateDocument(docname, patches, dochandler.schemaPath, dochandler.username)
+		if !updated {
+			msg = fmt.Sprintf(`"unable to update document: %s"`, err)
+		}
+
+		slog.Info("Notifying subscribers of patch update")
+		dochandler.eventManager.NotifyDocumentUpdate(dochandler.container.GetDocObject(docname).GetFullPath(), dochandler.container.GetDocument(w, docname))
+		jsonMessage, err = json.Marshal(PatchBody{
+			Path:    r.URL.Path,
+			Updated: !updated,
+			Msg:     msg,
+		})
+		if err != nil {
+			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+			return
+		}
+		status = http.StatusOK
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
