@@ -19,8 +19,7 @@ type Document struct {
 	metadata   Metadata
 	colls      *skiplist.SkipList[string, containers.DocumentContainer]
 	returnPath string // This is the path that is returned when making a GET request where documents are returned.
-	//docSubscribers map[string]sseinterface.Subscriber // map of token to document subscribers
-	fullPath string
+	fullPath   string
 }
 
 // metadata is the data which is set upon a document's creation, and always
@@ -69,6 +68,8 @@ func (doc *Document) GetReturnPath() string {
 	return doc.returnPath
 }
 
+// SetReturnPath sets the path which is part of the response on a GET request.
+// This method should only be called for document POST requests.
 func (doc *Document) SetReturnPath(path string) {
 	doc.returnPath = path
 }
@@ -108,14 +109,19 @@ func (doc *Document) Marshaller() containers.DocContent {
 	return &docContents
 }
 
+// GetFullPath returns the full path for the document, which is used for keeping track
+// of subscribers to documents.
 func (doc *Document) GetFullPath() string {
 	return doc.fullPath
 }
 
+// SetFullPath sets the full path for the document. This method should only be called for
+// document POST requests.
 func (doc *Document) SetFullPath(path string) {
 	doc.fullPath = path
 }
 
+// GetContentPath returns the path in docContents.
 func (docContents *DocContents) GetContentPath() string {
 	return docContents.Path
 }
@@ -143,7 +149,6 @@ func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string, 
 		colls:      skiplist.NewSkipList[string, containers.DocumentContainer](16, 0.5),
 		returnPath: returnPath,
 		fullPath:   fullPath,
-		//docSubscribers: make(map[string]*DocSubscribers),
 	}
 	return &newDoc
 }

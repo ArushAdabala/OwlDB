@@ -25,8 +25,7 @@ func (db *Database) AddDocument(name string, doc containers.Document) bool {
 	return updated && err == nil
 }
 
-// AddDocument adds a new document to the database. If the document was not
-// properly added to the database, it returns false.
+// DeleteDocument deletes the document associated with name from the database.
 func (db *Database) DeleteDocument(name string) {
 	db.docs.Remove(name)
 }
@@ -51,6 +50,8 @@ func (db *Database) GetDocument(w http.ResponseWriter, name string) containers.D
 	return doc.Marshaller()
 }
 
+// GetAllDocObjs returns all document objects in
+// the collection. This is in contrast to GetAllDocuments.
 func (db *Database) GetAllDocObjs(w http.ResponseWriter) []containers.Document {
 	results, err := db.docs.Query(context.Background(), "", "�")
 	if err != nil {
@@ -89,6 +90,8 @@ func (db *Database) GetAllDocuments(w http.ResponseWriter) []containers.DocConte
 	return doclist
 }
 
+// GetFullPath returns the full path for the database, which is used for keeping track
+// of subscribers.
 func (db *Database) GetFullPath() string {
 	return db.fullPath
 }
