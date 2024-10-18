@@ -9,6 +9,7 @@ type TokenInterface interface {
 	GetToken(username string) string
 	ContainsToken(token string) bool
 	RemoveToken(token string)
+	GetUsername(token string) string
 }
 
 // Defines the factory for creating the mapping of usernames to their associated tokens.

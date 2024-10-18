@@ -88,6 +88,20 @@ func (ut *UserTokenMap) ContainsToken(token string) bool {
 	return false
 }
 
+func (ut *UserTokenMap) GetUsername(token string) string {
+	results, err := ut.userTokens.Query(context.Background(), "", "�")
+	if err != nil {
+		return ""
+	}
+
+	for _, pair := range results {
+		if pair.Value == token {
+			return pair.Key
+		}
+	}
+	return ""
+}
+
 // RemoveToken removes the provided token and its associated username
 // from the internal mapping if it exists. This function should be called when
 // the token has expired inside of AddToken.

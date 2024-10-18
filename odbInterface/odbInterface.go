@@ -5,14 +5,14 @@ package odbInterface
 import (
 	"net/http"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 )
 
 // Defines methods for requests regarding databases.
 type OwlDB interface {
-	AddDatabase(name string, db interfaces.DocumentContainer) bool
+	AddDatabase(name string, db containers.DocumentContainer) bool
 	DeleteDatabase(name string)
-	GetDatabase(name string) interfaces.DocumentContainer
+	GetDatabase(name string) containers.DocumentContainer
 	NewServeMux(routeFunc, authFunc func(http.ResponseWriter, *http.Request)) *http.ServeMux
 }
 

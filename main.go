@@ -21,6 +21,7 @@ func main() {
 	dbfactory := database.NewFactory()
 	docfactory := document.NewFactory()
 	tokenfactory := usertoken.NewFactory()
+	emf := handler.NewEventManagerFactory()
 
 	var portNum = flag.String("p", "3318", "Port number flag")
 	var schemaFile = flag.String("s", "", "JSON schema file")
@@ -38,7 +39,9 @@ func main() {
 		utm.AddFileToken(*tokenFile)
 	}
 
-	handler := handler.New(odbfactory, dbfactory, docfactory, utm, *schemaFile)
+	em := emf.CreateEventManager()
+
+	handler := handler.New(odbfactory, dbfactory, docfactory, utm, em, *schemaFile)
 
 	server := http.Server{
 		Addr:    ":" + *portNum,

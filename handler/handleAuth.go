@@ -1,5 +1,6 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth. handleSSE is a special
+// handler for dealing with subscriptions.
 package handler
 
 import (
@@ -14,8 +15,20 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertokeninterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
+	"github.com/santhosh-tekuri/jsonschema/v5"
 )
+
+const loginschema = `{
+		"$schema": "http://json-schema.org/draft-07/schema#",
+		"type": "object",
+		"properties": {
+		  "username": {
+			"type": "string"
+		  }
+		},
+		"required": ["username"],
+		"additionalProperties": false
+	  }`
 
 // An Auth is a struct for carrying out authorization requests,
 // and it contains a reference to the mapping of usernames to tokens in the system.
@@ -39,7 +52,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 	// Header for all other requests
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
-	slog.Info("Headers have been set")
+	slog.Info("Headers have been set in auth")
 
 	slog.Info("This is the requested method in auth", "r.method", r.Method)
 	switch r.Method {
@@ -56,13 +69,19 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.Info("Here is the unmarshalled login body", "loginBody", jsonValue)
-		validator, err := validator.NewJSONSchemaValidator("./login.json")
+		schemaCompiler := jsonschema.NewCompiler()
+		if err := schemaCompiler.AddResource("loginschema.json", strings.NewReader(loginschema)); err != nil {
+			slog.Error("failed to add login schema resource")
+			http.Error(w, `"Internal server error"`, http.StatusInternalServerError)
+			return
+		}
+		schema, err := schemaCompiler.Compile("loginschema.json")
 		if err != nil {
 			http.Error(w, "Failed to load schema", http.StatusBadRequest)
 			return
 		}
-		slog.Info("This is the schema to validate against", "login schema", &validator)
-		if err := jsonValue.Validate(validator.GetSchema()); err != nil {
+		slog.Info("This is the schema to validate against", "login schema", &schema)
+		if err := jsonValue.Validate(schema); err != nil {
 			slog.Error("Errored while validating login body", "error", err.Error())
 			http.Error(w, "JSON validation error", http.StatusBadRequest)
 			return

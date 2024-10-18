@@ -1,5 +1,6 @@
 // Package handler implements functions for handling the request path and passing responsibility
-// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth.
+// to the correct handler: handleColl, handleDB, handleDoc, or handleAuth. handleSSE is a special
+// handler for dealing with subscriptions.
 package handler
 
 import (
@@ -9,17 +10,19 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertokeninterface"
 )
 
 // Holds the OwlDB instance factories to create database and document.
 type Router struct {
 	odb          odbInterface.OwlDB
-	dbfactory    interfaces.DatabaseFactory
-	docfactory   interfaces.DocumentFactory
+	dbfactory    containers.DatabaseFactory
+	docfactory   containers.DocumentFactory
 	usertokenmap usertokeninterface.TokenInterface
+	eventmanager sseinterface.EventManager
 	schemapath   string
 }
 
@@ -27,7 +30,7 @@ type Router struct {
 type ContextFullPath string
 
 // Initializes a new Router with input factories and returns a HTTP handler.
-func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFactory, docfactory interfaces.DocumentFactory, utm usertokeninterface.TokenInterface, schemapath string) http.Handler {
+func New(odbfactory odbInterface.OwlDBFactory, dbfactory containers.DatabaseFactory, docfactory containers.DocumentFactory, utm usertokeninterface.TokenInterface, em sseinterface.EventManager, schemapath string) http.Handler {
 	odb := odbfactory.CreateOwlDB()
 
 	// Initialize Router with the OwlDB instance and factories.
@@ -36,6 +39,7 @@ func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFact
 		dbfactory:    dbfactory,
 		docfactory:   docfactory,
 		usertokenmap: utm,
+		eventmanager: em,
 		schemapath:   schemapath,
 	}
 
@@ -47,22 +51,18 @@ func New(odbfactory odbInterface.OwlDBFactory, dbfactory interfaces.DatabaseFact
 	return odb.NewServeMux(router.route, auth.handleAuth)
 }
 
-// Handle HTTP requests based on method and path length.
+// route handles HTTP requests based on method and path length.
 func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at this point is the whole thing
-	//slog.Info("This is the request header at the very start", "req header", r.Header)
 	if r.Method == http.MethodOptions {
 		// Handle OPTIONS requests. Allowable origins, methods, and handlers.
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Allow", "GET, PUT, POST, DELETE")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE")
+		w.Header().Set("Allow", "GET, PUT, POST, DELETE, PATCH")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, PATCH")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		w.WriteHeader(http.StatusOK)
 	}
 	slog.Info("current method", "r.method", r.Method)
 	// Header for all other requests
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Content-Type", "application/json")
-	slog.Info("Headers have been set")
 
 	slog.Info("This path", "contains double slashes", strings.Contains(r.URL.Path, "//"))
 	if strings.Contains(r.URL.Path, "//") && !strings.Contains(r.URL.Path, "///") { // handle double slashes in request
@@ -75,10 +75,13 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 
 	// Check that provided user has a token in the system
 	providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	//slog.Info("This is the header", "all header", r.Header)
 	slog.Info("This is the header associated with authorization", "auth header", r.Header.Get("Authorization"))
 	slog.Info("This is the provided token", "their token", providedtoken)
-	if !router.usertokenmap.ContainsToken(providedtoken) {
+	if !router.usertokenmap.ContainsToken(providedtoken) && r.Method == http.MethodOptions {
+		return
+	} else if !router.usertokenmap.ContainsToken(providedtoken) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
 		http.Error(w, `"unauthorized"`, http.StatusUnauthorized)
 		return
 	}
@@ -96,11 +99,6 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		}
 	}
 
-	// start with database handling
-	// if path left is just a slash or empty (length 1 or 0), should handle request for database
-	// else see if name of next section is a document or collection in db and pass to that one
-	// if it is a name, but doesn't already exist, should create new based off ending slash
-	// db := router.odb.GetDatabase(splitPath[2]) only need this line if each thing will have its own mux
 	r = r.WithContext(context.WithValue(r.Context(), ContextFullPath("fullPath"), r.URL.Path))
 	r.URL.Path = strings.TrimPrefix(r.URL.Path, "/v1")
 
@@ -113,21 +111,29 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		slog.Info("Handling a nil database", "split path length", strconv.Itoa(len(splitPath)))
 		if len(splitPath) >= 3 {
 			if r.Method == http.MethodGet { // get request on nonexistent database
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, `"not found"`, http.StatusNotFound)
 				return
 			} else if splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to do something with collection in a non-existent database
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, `"unable to create collection: not found"`, http.StatusNotFound)
 				return
 			} else if splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 				return
 			}
 		} else if len(splitPath) == 2 {
-			db = router.dbfactory.CreateDatabase()
+			fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
+			fullPath = strings.TrimPrefix(fullPath, "/v1/")
+			db = router.dbfactory.CreateDatabase(fullPath + "/")
 			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
 		}
 	}
-	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory)
+	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory, router.eventmanager, router.usertokenmap.GetUsername(providedtoken), router.schemapath)
 	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
-	dbHandler.HandleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
+	dbHandler.handleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
 }
