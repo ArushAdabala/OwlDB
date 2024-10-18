@@ -35,16 +35,6 @@ func TestHandleAuth(t *testing.T) {
 			}
 		}
 	}
-	// hasNotHeaders := func(keys ...string) checkFunc {
-	// 	return func(t *testing.T, rec *httptest.ResponseRecorder) {
-	// 		for _, k := range keys {
-	// 			v, ok := rec.Result().Header[http.CanonicalHeaderKey(k)]
-	// 			if ok {
-	// 				t.Errorf("unexpected header %s with value %q", k, v)
-	// 			}
-	// 		}
-	// 	}
-	// }
 	hasTokenBody := func() checkFunc {
 		return func(t *testing.T, rec *httptest.ResponseRecorder) {
 			var tr tokenResponse
