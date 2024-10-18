@@ -161,8 +161,10 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				slog.Error("Did not properly add document", "docname", docname, "doc is not nil", doc != nil)
 			}
 
+			returnPath := r.Context().Value(ContextFullPath("fullPath")).(string)
+			returnPath += randName
 			// Marshal the document's path.
-			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
+			jsonMessage, err = json.Marshal(map[string]string{"uri": returnPath})
 			if err != nil {
 				slog.Error("Errored while marshalling document's path", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)

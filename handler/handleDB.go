@@ -41,8 +41,8 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 	var err error
 	slog.Info("Handling database now")
 	splitPath := strings.Split(r.URL.Path, "/")
-	dbname := splitPath[1]                        // starts with slash so name is at index 1
-	if len(splitPath) > 2 && splitPath[2] != "" { // database must be followed by document
+	dbname := splitPath[1]                                                         // starts with slash so name is at index 1
+	if len(splitPath) > 2 && (splitPath[2] != "" || r.Method == http.MethodPost) { // database must be followed by document
 		docname := splitPath[2]
 		doc := dbhandler.db.GetDocObject(docname)
 		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil)
