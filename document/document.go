@@ -31,10 +31,10 @@ type Document struct {
 // metadata is the data which is set upon a document's creation, and always
 // remains part of that document.
 type Metadata struct {
-	createdBy      string
-	createdAt      int
-	lastModifiedBy string
-	lastModifiedAt int
+	CreatedBy      string `json:"createdBy"`
+	CreatedAt      int    `json:"createdAt"`
+	LastModifiedBy string `json:"lastModifiedBy"`
+	LastModifiedAt int    `json:"lastModifiedAt"`
 }
 
 type DocContents struct {
@@ -50,22 +50,22 @@ func (doc *Document) GetContent() []byte {
 
 // GetCreatedBy gets the user who created the document.
 func (md *Metadata) GetCreatedBy() string {
-	return md.createdBy
+	return md.CreatedBy
 }
 
 // GetCreatedAt gets the timestamp of when the document was created.
 func (md *Metadata) GetCreatedAt() int {
-	return md.createdAt
+	return md.CreatedAt
 }
 
 // GetLastModifiedBy gets the user who last modified the document.
 func (md *Metadata) GetLastModifiedBy() string {
-	return md.lastModifiedBy
+	return md.LastModifiedBy
 }
 
 // GetLastModifiedAt gets the timestamp of when the document was last modified.
 func (md *Metadata) GetLastModifiedAt() int {
-	return md.lastModifiedAt
+	return md.LastModifiedAt
 }
 
 // GetReturnPath gets the path which is part of the response on a GET request.
@@ -77,6 +77,8 @@ func (doc *Document) GetReturnPath() string {
 // with name.
 func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
 	coll, found := doc.colls.Find(name)
+	slog.Info("collections was", "found", found, "with coll", name)
+
 	if !found {
 		return nil
 	}
@@ -89,6 +91,8 @@ func (doc *Document) AddCollection(name string, coll interfaces.DocumentContaine
 	doc.colls.Upsert(name, func(key string, currValue interfaces.DocumentContainer, exists bool) (interfaces.DocumentContainer, error) {
 		return coll, nil
 	})
+	_, found := doc.colls.Find(name)
+	slog.Info("collections was", "found", found, "with coll", name)
 }
 
 func (doc *Document) Marshaller() interfaces.DocContent {
@@ -127,10 +131,10 @@ func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string) 
 	newDoc := Document{
 		content: content,
 		metadata: Metadata{
-			createdBy:      "default",
-			createdAt:      int(time.Now().UnixMilli()),
-			lastModifiedBy: "default",
-			lastModifiedAt: int(time.Now().UnixMilli()),
+			CreatedBy:      "default",
+			CreatedAt:      int(time.Now().UnixMilli()),
+			LastModifiedBy: "default",
+			LastModifiedAt: int(time.Now().UnixMilli()),
 		},
 		colls:      skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),
 		returnPath: returnPath,

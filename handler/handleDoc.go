@@ -49,17 +49,25 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 	splitPath := strings.Split(r.URL.Path, "/")
 	docname := splitPath[1]
 	if len(splitPath) > 3 && splitPath[2] != "" { // collection following document in path
+		slog.Info("collection follows document in handledoc")
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+docname) // should start with slash
 		collname := splitPath[2]
 		coll := dochandler.doc.GetCollection(collname)
+		slog.Info("have coll value", "coll", coll)
 		if coll == nil {
 			if len(splitPath) >= 4 && r.Method == http.MethodGet { // get request on a collection or document
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, fmt.Sprintf(`"unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
 				return
 			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 				return
 			} else if len(splitPath) > 4 && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
 				return
 			} else if len(splitPath) == 4 && splitPath[3] == "" {
@@ -67,6 +75,8 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				coll = dochandler.collFactory.CreateCollection(fullPath)
 				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
+			} else {
+				slog.Info("no cases are matching")
 			}
 		}
 		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager)
@@ -207,6 +217,9 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			status = http.StatusCreated
 		}
 	case http.MethodDelete:
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		slog.Info("Headers have been set in document delete")
 		container := dochandler.container
 		if container == nil {
 			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
@@ -216,11 +229,11 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 				http.Error(w, `"Document does not exist"`, http.StatusNotFound)
 				return
 			}
-
+			deleteInfo := container.GetDocObject(docname).GetFullPath()
 			container.DeleteDocument(docname)
 
-			dochandler.eventManager.NotifyDocumentDelete(container.GetDocObject(docname).GetFullPath())
-			status = http.StatusOK
+			dochandler.eventManager.NotifyDocumentDelete(deleteInfo)
+			status = http.StatusNoContent
 		}
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

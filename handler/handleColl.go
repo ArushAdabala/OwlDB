@@ -85,7 +85,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
-		} else {
+		} else if r.Method == http.MethodPut {
 			slog.Info("Overwriting document on put in handleColl")
 			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath())
 		}
@@ -108,7 +108,7 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		} else {
 			coll := collhandler.coll
 			collhandler.doc.AddCollection(collname, coll)
-
+			slog.Info("coll was added", "it is nil", collhandler.doc.GetCollection(collname) == nil)
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
 			if err != nil {
 				slog.Error("Errored while marshalling collection's path in a PUT request", "error", err.Error())
