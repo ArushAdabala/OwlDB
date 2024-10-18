@@ -79,7 +79,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	slog.Info("This is the header associated with authorization", "auth header", r.Header.Get("Authorization"))
 	slog.Info("This is the provided token", "their token", providedtoken)
 	if !router.usertokenmap.ContainsToken(providedtoken) {
-		http.Error(w, `"Missing or invalid bearer token"`, http.StatusUnauthorized)
+		http.Error(w, `"unauthorized"`, http.StatusUnauthorized)
 		return
 	}
 
