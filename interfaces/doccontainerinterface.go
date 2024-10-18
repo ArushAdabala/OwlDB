@@ -9,9 +9,10 @@ import (
 // Defines methods for requests regarding documents.
 type DocumentContainer interface {
 	AddDocument(name string, doc Document) bool
-	GetDocument(w http.ResponseWriter, name string) map[string]any
+	DeleteDocument(name string)
+	GetDocument(w http.ResponseWriter, name string) DocContent
 	GetDocObject(name string) Document
-	GetAllDocuments(w http.ResponseWriter) []map[string]any
+	GetAllDocuments(w http.ResponseWriter) []DocContent
 }
 
 // Defines methods for creating a new database.
