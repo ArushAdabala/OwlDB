@@ -24,6 +24,10 @@ func (odb *OwlDB) AddDatabase(name string, db interfaces.DocumentContainer) bool
 	return updated && err == nil
 }
 
+func (odb *OwlDB) DeleteDatabase(name string) {
+	odb.dbs.Remove(name)
+}
+
 // Gets a database from OwlDB.
 func (odb *OwlDB) GetDatabase(name string) interfaces.DocumentContainer {
 	val, found := odb.dbs.Find(name)

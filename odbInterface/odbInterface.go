@@ -11,6 +11,7 @@ import (
 // Defines methods for requests regarding databases.
 type OwlDB interface {
 	AddDatabase(name string, db interfaces.DocumentContainer) bool
+	DeleteDatabase(name string)
 	GetDatabase(name string) interfaces.DocumentContainer
 	NewServeMux(routeFunc, authFunc func(http.ResponseWriter, *http.Request)) *http.ServeMux
 }

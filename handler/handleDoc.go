@@ -3,10 +3,13 @@
 package handler
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"strings"
 
@@ -124,7 +127,64 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	case http.MethodPost:
+		// Handle creating a new document.
+		// Get the database, create a new document, and add the document to the database.
+		container := dochandler.container
+		if container == nil {
+			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			return
+		} else {
+			// Ensures that the returned token contains acceptable characters.
+			randName, err := genRandName()
+			if err != nil {
+				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+				return
+			}
+
+			for {
+				if container.GetDocument(w, randName) != nil {
+					randName, err = genRandName()
+					if err != nil {
+						http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+						return
+					}
+				} else {
+					break
+				}
+			}
+
+			doc := dochandler.doc
+
+			//doc.NewServeMux(docname, router.handleDoc)
+			ok := container.AddDocument(randName, doc)
+			if !ok {
+				slog.Error("Did not properly add document", "docname", docname, "doc is not nil", doc != nil)
+			}
+
+			// Marshal the document's path.
+			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
+			if err != nil {
+				slog.Error("Errored while marshalling document's path", "error", err.Error())
+				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+				return
+			}
+
+			status = http.StatusOK
+		}
 	case http.MethodDelete:
+		container := dochandler.container
+		if container == nil {
+			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			return
+		} else {
+			if container.GetDocument(w, docname) == nil {
+				http.Error(w, `"Document does not exist"`, http.StatusNotFound)
+				return
+			}
+
+			container.DeleteDocument(docname)
+			status = http.StatusOK
+		}
 	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -169,4 +229,20 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	}
 
 	return body, true
+}
+
+func genRandName() (string, error) {
+	len, errInt := rand.Int(rand.Reader, big.NewInt(10)) // Length of token should be between 10 and 20
+	if errInt != nil {
+		return "", errInt
+	}
+	len.Add(len, big.NewInt(10))
+
+	byteArray := make([]byte, int(len.Int64()))
+	_, err := rand.Read(byteArray)
+	if err != nil {
+		panic(err)
+	}
+
+	return base64.RawStdEncoding.EncodeToString(byteArray), nil
 }

@@ -3,9 +3,12 @@
 package document
 
 import (
+	"encoding/json"
+	"log/slog"
 	"time"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/interfaces"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 )
 
@@ -13,18 +16,24 @@ import (
 // associated collections.
 type Document struct {
 	content    []byte
-	metadata   metadata
+	metadata   Metadata
 	colls      *skiplist.SkipList[string, interfaces.DocumentContainer]
 	returnPath string // This is the path that is returned when making a GET request where documents are returned.
 }
 
 // metadata is the data which is set upon a document's creation, and always
 // remains part of that document.
-type metadata struct {
+type Metadata struct {
 	createdBy      string
 	createdAt      int
 	lastModifiedBy string
 	lastModifiedAt int
+}
+
+type DocContents struct {
+	Path string             `json:"path"`
+	Doc  jsondata.JSONValue `json:"doc"`
+	Meta Metadata           `json:"meta"`
 }
 
 // GetContent gets a document's content.
@@ -33,23 +42,23 @@ func (doc *Document) GetContent() []byte {
 }
 
 // GetCreatedBy gets the user who created the document.
-func (doc *Document) GetCreatedBy() string {
-	return doc.metadata.createdBy
+func (md *Metadata) GetCreatedBy() string {
+	return md.createdBy
 }
 
 // GetCreatedAt gets the timestamp of when the document was created.
-func (doc *Document) GetCreatedAt() int {
-	return doc.metadata.createdAt
+func (md *Metadata) GetCreatedAt() int {
+	return md.createdAt
 }
 
 // GetLastModifiedBy gets the user who last modified the document.
-func (doc *Document) GetLastModifiedBy() string {
-	return doc.metadata.lastModifiedBy
+func (md *Metadata) GetLastModifiedBy() string {
+	return md.lastModifiedBy
 }
 
 // GetLastModifiedAt gets the timestamp of when the document was last modified.
-func (doc *Document) GetLastModifiedAt() int {
-	return doc.metadata.lastModifiedAt
+func (md *Metadata) GetLastModifiedAt() int {
+	return md.lastModifiedAt
 }
 
 // GetReturnPath gets the path which is part of the response on a GET request.
@@ -75,6 +84,23 @@ func (doc *Document) AddCollection(name string, coll interfaces.DocumentContaine
 	})
 }
 
+func (doc *Document) Marshaller() interfaces.DocContent {
+	var jsonVal jsondata.JSONValue
+	if err := json.Unmarshal(doc.GetContent(), &jsonVal); err != nil {
+		slog.Error("Errored while unmarshalling a single document", "doc contents", doc.GetContent(), "error", err.Error())
+		//http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+		return nil
+	}
+
+	var docContents = DocContents{
+		Path: doc.GetReturnPath(),
+		Doc:  jsonVal,
+		Meta: doc.metadata,
+	}
+
+	return docContents
+}
+
 // Factory for making document instances.
 type docFactory struct {
 }
@@ -89,11 +115,11 @@ func NewFactory() *docFactory {
 func (f docFactory) CreateDocument(content []byte, returnPath string) interfaces.Document {
 	newDoc := Document{
 		content: content,
-		metadata: metadata{
+		metadata: Metadata{
 			createdBy:      "default",
-			createdAt:      int(time.Now().Unix()),
+			createdAt:      int(time.Now().UnixMilli()),
 			lastModifiedBy: "default",
-			lastModifiedAt: int(time.Now().Unix()),
+			lastModifiedAt: int(time.Now().UnixMilli()),
 		},
 		colls:      skiplist.NewSkipList[string, interfaces.DocumentContainer](16, 0.5),
 		returnPath: returnPath,
