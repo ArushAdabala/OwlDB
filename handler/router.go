@@ -79,6 +79,8 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	if !router.usertokenmap.ContainsToken(providedtoken) && r.Method == http.MethodOptions {
 		return
 	} else if !router.usertokenmap.ContainsToken(providedtoken) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
 		http.Error(w, `"unauthorized"`, http.StatusUnauthorized)
 		return
 	}
@@ -108,12 +110,18 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		slog.Info("Handling a nil database", "split path length", strconv.Itoa(len(splitPath)))
 		if len(splitPath) >= 3 {
 			if r.Method == http.MethodGet { // get request on nonexistent database
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, `"not found"`, http.StatusNotFound)
 				return
 			} else if splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to do something with collection in a non-existent database
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, `"unable to create collection: not found"`, http.StatusNotFound)
 				return
 			} else if splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 				return
 			}

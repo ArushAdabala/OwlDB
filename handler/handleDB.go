@@ -51,9 +51,13 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil)
 		if doc == nil {
 			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to get a doc or docs in a collection
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound) // TO-DO: are errors recursive as well
 				return
 			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
 				return
 			} else if len(splitPath) == 3 {
@@ -64,11 +68,15 @@ func (dbhandler *DatabaseHandler) HandleDB(w http.ResponseWriter, r *http.Reques
 				slog.Info("This is the document body in handleDB", "docbody", body, "body length", len(body))
 
 				if body == nil {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
 					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
 					return
 				}
 
 				if len(body) == 0 {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
 					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}

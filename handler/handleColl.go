@@ -58,10 +58,14 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		doc := collhandler.coll.GetDocObject(docname)
 		slog.Info("Checking if document is nil", "docname", docname, "doc is nil", doc == nil)
 		if doc == nil { // This is either an error stopping place, or the document is being created
-			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to do something with future colls/docs
+			if r.Method == http.MethodGet { // wants to do something with future colls/docs
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
 				return
 			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
 				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
 				return
 			} else if len(splitPath) == 3 {
@@ -71,11 +75,15 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 				slog.Info("This is the document body in handlecoll", "docbody", body, "body length", len(body))
 
 				if body == nil {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
 					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
 					return
 				}
 
 				if len(body) == 0 {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
 					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}
@@ -126,11 +134,13 @@ func (collhandler CollectionHandler) HandleColl(w http.ResponseWriter, r *http.R
 		var coll interfaces.DocumentContainer
 		coll = collhandler.coll
 		if coll == nil {
+			w.Header().Set("Content-Type", "application/json")
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
 			jsonMessage, err = json.Marshal(coll.GetAllDocuments(w)) //Get all documents from the database.
 			if err != nil {
+				w.Header().Set("Content-Type", "application/json")
 				slog.Error("Errored while marshalling all document's on a collection GET request", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return

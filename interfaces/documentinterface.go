@@ -6,9 +6,11 @@ package interfaces
 type Document interface {
 	GetContent() []byte
 	GetReturnPath() string
+	SetReturnPath(path string)
 	GetCollection(name string) DocumentContainer
 	AddCollection(name string, coll DocumentContainer)
 	GetFullPath() string
+	SetFullPath(path string)
 	Marshaller() DocContent
 }
 

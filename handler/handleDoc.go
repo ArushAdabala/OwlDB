@@ -195,6 +195,19 @@ func (dochandler *DocumentHandler) HandleDoc(w http.ResponseWriter, r *http.Requ
 			}
 
 			doc := dochandler.doc
+			// Need to update paths to contain name
+			slog.Info("post prev ", "full path", doc.GetFullPath())
+			slog.Info("post prev ", "return path", doc.GetReturnPath())
+			doc.SetFullPath(doc.GetFullPath() + randName)
+			doc.SetReturnPath(doc.GetReturnPath() + randName)
+			slog.Info("post curr ", "full path", doc.GetFullPath())
+			slog.Info("post curr ", "return path", doc.GetReturnPath())
+			if strings.Contains(doc.GetFullPath(), "//") {
+				doc.SetFullPath(strings.Replace(doc.GetFullPath(), "//", "/", 1))
+			}
+			if strings.Contains(doc.GetReturnPath(), "//") {
+				doc.SetReturnPath(strings.Replace(doc.GetReturnPath(), "//", "/", 1))
+			}
 
 			slog.Info("Adding document with randname to container")
 			//doc.NewServeMux(docname, router.handleDoc)

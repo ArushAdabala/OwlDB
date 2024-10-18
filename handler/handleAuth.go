@@ -52,7 +52,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 	// Header for all other requests
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Content-Type", "application/json")
-	slog.Info("Headers have been set")
+	slog.Info("Headers have been set in auth")
 
 	slog.Info("This is the requested method in auth", "r.method", r.Method)
 	switch r.Method {

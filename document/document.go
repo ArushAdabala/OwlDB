@@ -69,6 +69,10 @@ func (doc *Document) GetReturnPath() string {
 	return doc.returnPath
 }
 
+func (doc *Document) SetReturnPath(path string) {
+	doc.returnPath = path
+}
+
 // GetCollection gets the collection in the document's map of collections associated
 // with name.
 func (doc *Document) GetCollection(name string) interfaces.DocumentContainer {
@@ -106,6 +110,10 @@ func (doc *Document) Marshaller() interfaces.DocContent {
 
 func (doc *Document) GetFullPath() string {
 	return doc.fullPath
+}
+
+func (doc *Document) SetFullPath(path string) {
+	doc.fullPath = path
 }
 
 // Factory for making document instances.
