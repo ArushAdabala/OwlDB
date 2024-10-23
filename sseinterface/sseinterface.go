@@ -11,7 +11,7 @@ import (
 
 // EventManager defines the methods for handling event updates and subscribers.
 type EventManager interface {
-	AddSubscriber(path string, channel chan string, ctx context.Context, token string, coll containers.DocumentContainer, w http.ResponseWriter) bool
+	AddSubscriber(path string, channel chan string, ctx context.Context, token string) bool
 	RemoveSubscriber(path string, channel chan string, ctx context.Context, token string) bool
 	NotifyDocumentUpdate(path string, docData containers.DocContent)
 	NotifyDocumentDelete(path string)

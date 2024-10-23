@@ -166,7 +166,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 
 			// Subscription added
 			slog.Info("Going to update subscribers to a document", "path", doc.GetReturnPath())
-			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, docname))
+			go dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, docname))
 			slog.Info("Finished updating subscribers to a document", "path", doc.GetReturnPath())
 			// Marshal the document's path.
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
@@ -270,7 +270,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 			}
 
 			slog.Info("About to notify subscribers of document update")
-			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, randName))
+			go dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, randName))
 			returnPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 			returnPath += randName
 			// Marshal the document's path.
@@ -299,7 +299,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 			deleteInfo := container.GetDocObject(docname).GetFullPath()
 			container.DeleteDocument(docname)
 
-			dochandler.eventManager.NotifyDocumentDelete(deleteInfo)
+			go dochandler.eventManager.NotifyDocumentDelete(deleteInfo)
 			status = http.StatusNoContent
 		}
 	case http.MethodPatch:
@@ -342,7 +342,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		}
 
 		slog.Info("Notifying subscribers of patch update")
-		dochandler.eventManager.NotifyDocumentUpdate(dochandler.container.GetDocObject(docname).GetFullPath(), dochandler.container.GetDocument(w, docname))
+		go dochandler.eventManager.NotifyDocumentUpdate(dochandler.container.GetDocObject(docname).GetFullPath(), dochandler.container.GetDocument(w, docname))
 		jsonMessage, err = json.Marshal(PatchBody{
 			Path:    r.URL.Path,
 			Updated: !updated,

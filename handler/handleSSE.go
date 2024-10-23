@@ -4,6 +4,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -110,7 +111,7 @@ func (em *EventManager) NotifyDocumentDelete(path string) {
 
 // AddSubscriber adds a subscriber to the appropriate document or collection in the event manager's
 // skiplist of subscribers. If adding was not successful, it returns false.
-func (em *EventManager) AddSubscriber(path string, channel chan string, ctx context.Context, token string, coll containers.DocumentContainer, w http.ResponseWriter) bool {
+func (em *EventManager) AddSubscriber(path string, channel chan string, ctx context.Context, token string) bool {
 	var subs []*Subscriber
 	var exists bool
 	if subs, exists = em.subscribers.Find(path); !exists {
@@ -170,44 +171,31 @@ func (em *EventManager) ServeHTTP(w http.ResponseWriter, r *http.Request, path, 
 	slog.Info("Sent subscription headers")
 
 	channel := make(chan string)
-	firstChan := make(chan bool)
 	ctx := r.Context()
 
-	em.AddSubscriber(path, channel, ctx, token, coll, w)
+	em.AddSubscriber(path, channel, ctx, token)
 
-	// if path == coll.GetFullPath() {
-	// 	for _, doc := range coll.GetAllDocObjs(w) {
-	// 		em.sendInitial(path, doc.GetFullPath(), doc.GetContent(), time.Now().UnixMilli(), wf)
-	// 	}
-	// } else {
-	// 	docname := path[strings.LastIndex(path, "/")+1:]
-	// 	slog.Info("doc name", "docname", docname)
-	// 	em.sendInitial(path, path, coll.GetDocObject(docname).GetContent(), time.Now().UnixMilli(), wf)
-	// }
+	if path == coll.GetFullPath() {
+		for _, doc := range coll.GetAllDocObjs(w) {
+			em.sendInitial(path, doc.GetFullPath(), doc.Marshaller(), wf)
+		}
+	} else {
+		docname := path[strings.LastIndex(path, "/")+1:]
+		slog.Info("doc name", "docname", docname)
+		em.sendInitial(path, path, coll.GetDocObject(docname).Marshaller(), wf)
+	}
 
 	keepAliveTicker := time.NewTicker(15 * time.Second)
 	defer keepAliveTicker.Stop()
-	firstChan <- true
 	// Loop forever
 	for {
 		select {
-		case <-firstChan:
-			close(firstChan)
-			if path == coll.GetFullPath() {
-				for _, doc := range coll.GetAllDocObjs(w) {
-					em.sendInitial(path, doc.GetFullPath(), doc.GetContent(), time.Now().UnixMilli(), wf)
-				}
-			} else {
-				docname := path[strings.LastIndex(path, "/")+1:]
-				slog.Info("doc name", "docname", docname)
-				em.sendInitial(path, path, coll.GetDocObject(docname).GetContent(), time.Now().UnixMilli(), wf)
-			}
 		case <-ctx.Done():
 			// Client closed connection
 			slog.Info("Client closed connection")
 			return
 		case <-keepAliveTicker.C:
-			wf.Write([]byte(": keep-alive\n\n"))
+			wf.Write([]byte("\n\n"))
 			wf.Flush()
 		case event := <-channel:
 			slog.Info("Receiving on channel at", "token", token, "event", event)
@@ -217,30 +205,32 @@ func (em *EventManager) ServeHTTP(w http.ResponseWriter, r *http.Request, path, 
 	}
 }
 
-func (em *EventManager) sendInitial(subscriberpath, msgpath string, contents []byte, id int64, wf writeFlusher) {
+// sendInitial sends the first message to the subscriber upon their subscription, which is modeled
+// the same as regular notify update messages.
+func (em *EventManager) sendInitial(subscriberpath, msgpath string, contents containers.DocContent, wf writeFlusher) {
 	// Create data based on event type
-	data := string(contents)
+	var evt bytes.Buffer
+	id := time.Now().UnixMilli()
+	mar, err := json.Marshal(contents)
+	if err != nil {
+		panic(err)
+	}
+
+	evt.WriteString(fmt.Sprintf("event: update\ndata: %s\nid: %d\n\n", string(mar), id))
 
 	// Build message with appropriate fields
-	msg := fmt.Sprintf("event: update\ndata: %s\nid: %d\n\n", data, id)
 	_, exist := em.subscribers.Find(subscriberpath)
 	slog.Info("There are subscribers initially", "subscribers exist", exist, "subscriber path", subscriberpath)
 	if subs, exists := em.subscribers.Find(subscriberpath); exists { // Update subscribers if there are any
-		slog.Info("Sending", "msg", msg)
+		slog.Info("Sending initial", "msg", evt.String())
 		for _, sub := range subs {
-			sub.channel <- msg
-			slog.Info("Sending on channel to", "token", sub.token)
-			///event := <-sub.channel
-			//wf.Write([]byte(event))
-			//wf.Flush()
+			slog.Info("Sending initial message to", "token", sub.token)
+			wf.Write(evt.Bytes())
+			wf.Flush()
 
 		}
 		slog.Info("Finished sending notifications for", "message path", msgpath)
 	} else {
 		slog.Info("No data has been sent because there are currently no subscribers")
 	}
-	//return msg
-	// event := <-sub.chan
-	// wf.Write([]byte(msg))
-	// wf.Flush()
 }
