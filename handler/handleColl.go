@@ -178,7 +178,7 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 			mode := queryParams.Get("mode")
 			if mode == "subscribe" {
 				providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-				collhandler.eventmanager.ServeHTTP(w, r, collhandler.coll.GetFullPath(), providedtoken)
+				collhandler.eventmanager.ServeHTTP(w, r, collhandler.coll.GetFullPath(), providedtoken, collhandler.coll)
 			} else {
 				w.Header().Set("Content-Type", "application/json")
 			}

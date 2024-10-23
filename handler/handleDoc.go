@@ -206,7 +206,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 				mode := r.URL.Query().Get("mode")
 				if mode == "subscribe" {
 					providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-					dochandler.eventManager.ServeHTTP(w, r, container.GetDocObject(docname).GetFullPath(), providedtoken)
+					dochandler.eventManager.ServeHTTP(w, r, container.GetDocObject(docname).GetFullPath(), providedtoken, container)
 				} else {
 					w.Header().Set("Content-Type", "application/json")
 				}
