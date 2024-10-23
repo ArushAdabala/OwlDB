@@ -57,12 +57,12 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to get a doc or docs in a collection
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				writeError(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
+				writeError(w, fmt.Sprintf("unable to retrieve document %s: not found", docname), http.StatusNotFound)
 				return
 			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				writeError(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
+				writeError(w, fmt.Sprintf("unable to create collection: unable to retrieve document %s: not found", docname), http.StatusNotFound)
 				return
 			} else if len(splitPath) == 3 {
 				// Handle creating a new document.
@@ -74,14 +74,14 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 				if body == nil {
 					w.Header().Set("Access-Control-Allow-Origin", "*")
 					w.Header().Set("Content-Type", "application/json")
-					writeError(w, `"content type must be application/json"`, http.StatusBadRequest)
+					writeError(w, "content type must be application/json", http.StatusBadRequest)
 					return
 				}
 
 				if len(body) == 0 {
 					w.Header().Set("Access-Control-Allow-Origin", "*")
 					w.Header().Set("Content-Type", "application/json")
-					writeError(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
+					writeError(w, "body is invalid JSON: unexpected end of JSON input", http.StatusBadRequest)
 					return
 				}
 				// strip single quotes from body
@@ -110,7 +110,7 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Type", "application/json")
 		slog.Info("Headers have been set in database put")
 		if dbhandler.owldb.GetDatabase(dbname) != nil {
-			writeError(w, fmt.Sprintf(`"unable to create database %s: exists"`, dbname), http.StatusBadRequest)
+			writeError(w, fmt.Sprintf("unable to create database %s: exists", dbname), http.StatusBadRequest)
 			return
 		} else {
 			// Add the created database to OwlDB.
@@ -137,7 +137,7 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 		var db containers.DocumentContainer
 		db = dbhandler.owldb.GetDatabase(dbname)
 		if db == nil {
-			writeError(w, `"not found"`, http.StatusNotFound)
+			writeError(w, "not found", http.StatusNotFound)
 			return
 		} else {
 			// Check for intervals for range query
@@ -200,7 +200,7 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Type", "application/json")
 		slog.Info("Headers have been set in database delete")
 		if dbhandler.owldb.GetDatabase(dbname) == nil {
-			writeError(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			writeError(w, "containing collection/document does not exist", http.StatusNotFound)
 			return
 		} else {
 			dbhandler.owldb.DeleteDatabase(dbname)

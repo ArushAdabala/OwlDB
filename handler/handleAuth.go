@@ -59,7 +59,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		loginBody, err := io.ReadAll(r.Body)
 		if err != nil {
-			writeError(w, `"unable to read body"`, http.StatusBadRequest)
+			writeError(w, "unable to read body", http.StatusBadRequest)
 			return
 		}
 
@@ -72,7 +72,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 		schemaCompiler := jsonschema.NewCompiler()
 		if err := schemaCompiler.AddResource("loginschema.json", strings.NewReader(loginschema)); err != nil {
 			slog.Error("failed to add login schema resource")
-			writeError(w, `"Internal server error"`, http.StatusInternalServerError)
+			writeError(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
 		schema, err := schemaCompiler.Compile("loginschema.json")
@@ -92,7 +92,7 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 		}
 		var login Login
 		if err := json.Unmarshal(loginBody, &login); err != nil {
-			writeError(w, `"Invalid JSON"`, http.StatusBadRequest)
+			writeError(w, "Invalid JSON", http.StatusBadRequest)
 			return
 		}
 
@@ -130,13 +130,13 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 			a.usertokenmap.RemoveToken(providedtoken)
 			w.WriteHeader(http.StatusNoContent)
 		} else {
-			writeError(w, `"Missing or invalid bearer token"`, http.StatusUnauthorized)
+			writeError(w, "Missing or invalid bearer token", http.StatusUnauthorized)
 			return
 		}
 	case http.MethodOptions:
 		slog.Info("r.Method is OPTIONS in Auth")
 	default:
-		writeError(w, `"Method not implemented"`, http.StatusForbidden)
+		writeError(w, "Method not implemented", http.StatusForbidden)
 		return
 	}
 }

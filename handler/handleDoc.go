@@ -97,17 +97,17 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 			if len(splitPath) >= 4 && r.Method == http.MethodGet { // GET request on a subsequent collection or document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				writeError(w, fmt.Sprintf(`"unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
+				writeError(w, fmt.Sprintf("unable to retrieve collection %s: not found", collname), http.StatusNotFound)
 				return
 			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut { // PUT request on a document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				writeError(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+				writeError(w, "containing collection/document does not exist", http.StatusNotFound)
 				return
 			} else if len(splitPath) > 4 && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // PUT request on a future collection
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				writeError(w, fmt.Sprintf(`"unable to create collection: unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
+				writeError(w, fmt.Sprintf("unable to create collection: unable to retrieve collection %s: not found", collname), http.StatusNotFound)
 				return
 			} else if len(splitPath) == 4 && splitPath[3] == "" { // Need to create a new collection
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
@@ -143,7 +143,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		// Get the container, create a new document, and add the document to the container.
 		container := dochandler.container
 		if container == nil {
-			writeError(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			writeError(w, "containing collection/document does not exist", http.StatusNotFound)
 			return
 		} else {
 			existed := false
@@ -154,7 +154,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 			// Handle "nooverwrite" mode
 			if mode == "nooverwrite" && existed {
 				// Mode is "nooverwrite" and doucment exists, so do not overwrite.
-				writeError(w, `"Document already exists, cannot overwrite in 'nooverwrite' mode"`, http.StatusConflict) // fix message
+				writeError(w, "Document already exists, cannot overwrite in 'nooverwrite' mode", http.StatusConflict) // fix message
 				return
 			}
 
@@ -187,7 +187,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		var container containers.DocumentContainer
 		container = dochandler.container
 		if container == nil {
-			writeError(w, `"not found"`, http.StatusNotFound)
+			writeError(w, "not found", http.StatusNotFound)
 			return
 		} else {
 			document := container.GetDocument(w, docname)
@@ -223,7 +223,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		// Get the database, create a new document, and add the document to the database.
 		container := dochandler.container
 		if container == nil {
-			writeError(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			writeError(w, "containing collection/document does not exist", http.StatusNotFound)
 			return
 		} else {
 			slog.Info("About to generate random name")
@@ -289,11 +289,11 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		slog.Info("Headers have been set in document delete")
 		container := dochandler.container
 		if container == nil {
-			writeError(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			writeError(w, "containing collection/document does not exist", http.StatusNotFound)
 			return
 		} else {
 			if container.GetDocument(w, docname) == nil {
-				writeError(w, `"Document does not exist"`, http.StatusNotFound)
+				writeError(w, "Document does not exist", http.StatusNotFound)
 				return
 			}
 			deleteInfo := container.GetDocObject(docname).GetFullPath()
@@ -372,7 +372,7 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	if err != nil {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		writeError(w, `"unable to read body"`, http.StatusBadRequest)
+		writeError(w, "unable to read body", http.StatusBadRequest)
 		return nil, false
 	}
 
@@ -383,7 +383,7 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	if err := json.Unmarshal(body, &jsonValue); err != nil {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		writeError(w, fmt.Sprintf(`"body is invalid JSON: %v"`, err), http.StatusBadRequest)
+		writeError(w, fmt.Sprintf("body is invalid JSON: %v", err), http.StatusBadRequest)
 		return nil, false
 	}
 
@@ -392,7 +392,7 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	if err != nil {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		writeError(w, `"Failed to load schema"`, http.StatusBadRequest)
+		writeError(w, "Failed to load schema", http.StatusBadRequest)
 		return nil, false
 	}
 
@@ -401,7 +401,7 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	if err := jsonValue.Validate(validator.GetSchema()); err != nil {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		writeError(w, `"JSON validation error"`, http.StatusBadRequest)
+		writeError(w, "JSON validation error", http.StatusBadRequest)
 		return nil, false
 	}
 
