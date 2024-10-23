@@ -5,6 +5,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -69,7 +70,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
 		slog.Info("Provided path contains double slashes")
-		http.Error(w, "bad path: // not allowed", http.StatusBadRequest)
+		writeError(w, "bad path: // not allowed", http.StatusBadRequest)
 		return
 	}
 
@@ -82,7 +83,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	} else if !router.usertokenmap.ContainsToken(providedtoken) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		http.Error(w, `"unauthorized"`, http.StatusUnauthorized)
+		writeError(w, `"unauthorized"`, http.StatusUnauthorized)
 		return
 	}
 
@@ -113,17 +114,17 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 			if r.Method == http.MethodGet { // get request on nonexistent database
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `"not found"`, http.StatusNotFound)
+				writeError(w, `"not found"`, http.StatusNotFound)
 				return
 			} else if splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to do something with collection in a non-existent database
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `"unable to create collection: not found"`, http.StatusNotFound)
+				writeError(w, `"unable to create collection: not found"`, http.StatusNotFound)
 				return
 			} else if splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+				writeError(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 				return
 			}
 		} else if len(splitPath) == 2 {
@@ -136,4 +137,16 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory, router.eventmanager, router.usertokenmap.GetUsername(providedtoken), router.schemapath)
 	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
 	dbHandler.handleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
+}
+
+// writeError writes the appropriate error status, and
+func writeError(w http.ResponseWriter, msg string, status int) {
+	marshalled, err := json.Marshal(msg)
+	if err != nil {
+		slog.Error("Errored while marshalling error message")
+		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+	}
+
+	w.WriteHeader(status)
+	w.Write(marshalled)
 }

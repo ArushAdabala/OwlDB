@@ -63,12 +63,12 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 			if r.Method == http.MethodGet { // wants to do something with future colls/docs
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
+				writeError(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
 				return
 			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
+				writeError(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
 				return
 			} else if len(splitPath) == 3 {
 				// Handle creating a new document.
@@ -79,14 +79,14 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 				if body == nil {
 					w.Header().Set("Access-Control-Allow-Origin", "*")
 					w.Header().Set("Content-Type", "application/json")
-					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
+					writeError(w, `"content type must be application/json"`, http.StatusBadRequest)
 					return
 				}
 
 				if len(body) == 0 {
 					w.Header().Set("Access-Control-Allow-Origin", "*")
 					w.Header().Set("Content-Type", "application/json")
-					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
+					writeError(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
 					return
 				}
 				// This sets the path which is returned on GET requests containing this document
@@ -115,7 +115,7 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 		w.Header().Set("Content-Type", "application/json")
 		slog.Info("Headers have been set in collection put")
 		if collhandler.doc.GetCollection(collname) != nil {
-			http.Error(w, fmt.Sprintf(`"unable to create collection %s: exists"`, collname), http.StatusBadRequest)
+			writeError(w, fmt.Sprintf(`"unable to create collection %s: exists"`, collname), http.StatusBadRequest)
 			return
 		} else {
 			coll := collhandler.coll
@@ -137,7 +137,7 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 		coll = collhandler.coll
 		if coll == nil {
 			w.Header().Set("Content-Type", "application/json")
-			http.Error(w, `"not found"`, http.StatusNotFound)
+			writeError(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
 			// Check for intervals for range query
@@ -188,11 +188,11 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 	case http.MethodDelete:
 		document := collhandler.doc
 		if document == nil {
-			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			writeError(w, `"containing collection/document does not exist"`, http.StatusNotFound)
 			return
 		} else {
 			if document.GetCollection(collname) == nil {
-				http.Error(w, `"Document does not exist"`, http.StatusNotFound)
+				writeError(w, `"Document does not exist"`, http.StatusNotFound)
 				return
 			}
 
@@ -200,7 +200,7 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 			status = http.StatusOK
 		}
 	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 

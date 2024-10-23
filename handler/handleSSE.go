@@ -152,7 +152,7 @@ func (em *EventManager) ServeHTTP(w http.ResponseWriter, r *http.Request, path, 
 	// Convert ResponseWriter to a writeFlusher
 	wf, ok := w.(writeFlusher)
 	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		writeError(w, "streaming unsupported", http.StatusInternalServerError)
 		return
 	}
 
