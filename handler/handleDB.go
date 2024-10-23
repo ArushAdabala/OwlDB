@@ -140,13 +140,60 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 			http.Error(w, `"not found"`, http.StatusNotFound)
 			return
 		} else {
-			jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) // Get all documents from the database.
+			// Check for intervals for range query
+			queryParams := r.URL.Query()
+			interval := queryParams.Get("interval")
+			var low, high string
+
+			if interval != "" {
+				trimmedInterval := strings.Trim(interval, "[]")
+				bounds := strings.Split(trimmedInterval, ",")
+				if len(bounds) > 0 {
+					low = bounds[0]
+				}
+				if len(bounds) > 1 {
+					high = bounds[1]
+				}
+			}
+
+			allDocs := db.GetAllDocuments(w)
+			filteredDocs := make([]containers.DocContent, 0)
+
+			for _, doc := range allDocs {
+				docName := doc.GetContentPath()[strings.LastIndex(doc.GetContentPath(), "/")+1:]
+				if (low == "" || docName >= low) && (high == "" || docName <= high) {
+					filteredDocs = append(filteredDocs, doc)
+				}
+			}
+
+			jsonMessage, err = json.Marshal(filteredDocs) //Get all documents from the database.
 			if err != nil {
-				slog.Error("Errored while marshalling the results of get all documents", "error", err.Error())
+				w.Header().Set("Content-Type", "application/json")
+				slog.Error("Errored while marshalling all document's on a database GET request", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
+
+			// Check for subscription request
+			mode := queryParams.Get("mode")
+			if mode == "subscribe" {
+				providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+				dbhandler.eventmanager.ServeHTTP(w, r, dbhandler.db.GetFullPath(), providedtoken, dbhandler.db)
+			} else {
+				w.Header().Set("Content-Type", "application/json")
+			}
+
 			status = http.StatusOK
+
+			//
+
+			// jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) // Get all documents from the database.
+			// if err != nil {
+			// 	slog.Error("Errored while marshalling the results of get all documents", "error", err.Error())
+			// 	http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+			// 	return
+			// }
+			// status = http.StatusOK
 		}
 	case http.MethodDelete:
 		w.Header().Set("Access-Control-Allow-Origin", "*")
