@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
@@ -52,19 +53,74 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 	if len(splitPath) > 2 && (splitPath[2] != "" || r.Method == http.MethodPost) { // database must be followed by document
 		docname := splitPath[2]
 		doc := dbhandler.db.GetDocObject(docname)
-		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil)
-		if doc == nil { // If this is true, it is either a PUT on a document or an error
-			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to get a doc or docs in a collection
+		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil, "split path length", strconv.Itoa(len(splitPath)))
+		if doc == nil { // If this is true, it is either a PUT/POST on a document or an error
+			if r.Method == http.MethodDelete {
+				if len(splitPath)%2 == 1 {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "not found", http.StatusNotFound)
+					return
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "bad resource path", http.StatusNotFound)
+					return
+				}
+			} else if len(splitPath) > 3 {
+				if len(splitPath)%2 == 1 && ((splitPath[len(splitPath)-1] == "" && r.Method == http.MethodGet) || r.Method == http.MethodPatch) { // wants to get nested doc or docs
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, fmt.Sprintf("unable to retrieve document %s: not found", docname), http.StatusNotFound)
+					return
+				} else if (len(splitPath)%2 == 1 && splitPath[len(splitPath)-1] != "") || (len(splitPath)%2 == 0 && splitPath[len(splitPath)-1] == "") && r.Method == http.MethodGet {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "bad resource path", http.StatusBadRequest)
+					return
+				} else if len(splitPath)%2 == 0 && r.Method == http.MethodPatch {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "bad resource path", http.StatusBadRequest)
+					return
+				} else if splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, fmt.Sprintf("unable to create collection: unable to retrieve document %s: not found", docname), http.StatusNotFound)
+					return
+				} else if len(splitPath)%2 == 1 && r.Method == http.MethodPost {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "unable to create document: not found", http.StatusNotFound)
+					return
+				} else if len(splitPath)%2 == 0 && r.Method == http.MethodPost {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "unable to create document: bad resource path", http.StatusBadRequest)
+					return
+				} else if r.Method == http.MethodPatch && splitPath[len(splitPath)-1] == "" {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "cannot PATCH collections", http.StatusBadRequest)
+					return
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					slog.Error("unhandled error in handleDB")
+					http.Error(w, `"Malformed request"`, http.StatusForbidden)
+					return
+				}
+			} else if len(splitPath) == 3 && r.Method == http.MethodGet {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
 				writeError(w, fmt.Sprintf("unable to retrieve document %s: not found", docname), http.StatusNotFound)
 				return
-			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
+			} else if len(splitPath) == 3 && r.Method == http.MethodPatch {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				writeError(w, fmt.Sprintf("unable to create collection: unable to retrieve document %s: not found", docname), http.StatusNotFound)
+				writeError(w, "not found", http.StatusNotFound)
 				return
-			} else if len(splitPath) == 3 {
+			} else {
 				// Handle creating a new document.
 				// Read the request body.
 				slog.Info("Need to handle creating a new document")
@@ -96,6 +152,7 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 			slog.Info("Overwriting document on put in handleDB")
 			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), dbhandler.username)
 		}
+
 		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body, dbhandler.eventmanager, dbhandler.username, dbhandler.schemaPath)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
@@ -196,11 +253,11 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 			// status = http.StatusOK
 		}
 	case http.MethodDelete:
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Content-Type", "application/json")
-		slog.Info("Headers have been set in database delete")
+		//w.Header().Set("Access-Control-Allow-Origin", "*")
+		//w.Header().Set("Content-Type", "application/json")
+		slog.Info("No headers have been set in database delete")
 		if dbhandler.owldb.GetDatabase(dbname) == nil {
-			writeError(w, "containing collection/document does not exist", http.StatusNotFound)
+			writeError(w, "not found", http.StatusNotFound)
 			return
 		} else {
 			dbhandler.owldb.DeleteDatabase(dbname)

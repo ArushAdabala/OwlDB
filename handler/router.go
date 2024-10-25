@@ -110,8 +110,30 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	slog.Info("This database's existence: ", "dbname", dbname, "db exists", db != nil)
 	if db == nil {
 		slog.Info("Handling a nil database", "split path length", strconv.Itoa(len(splitPath)))
-		if len(splitPath) >= 3 {
-			if r.Method == http.MethodGet { // get request on nonexistent database
+		if r.Method == http.MethodDelete {
+			if len(splitPath)%2 == 1 {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "not found", http.StatusNotFound)
+				return
+			} else {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "bad resource path", http.StatusNotFound)
+				return
+			}
+		} else if len(splitPath) >= 3 {
+			if r.Method == http.MethodGet && ((len(splitPath)%2 == 1 && splitPath[len(splitPath)-1] != "") || (len(splitPath)%2 == 0 && splitPath[len(splitPath)-1] == "")) { // get request on nonexistent database
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "bad resource path", http.StatusBadRequest)
+				return
+			} else if r.Method == http.MethodPatch && splitPath[len(splitPath)-1] == "" {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "cannot PATCH collections", http.StatusBadRequest)
+				return
+			} else if r.Method == http.MethodGet || r.Method == http.MethodPatch {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
 				writeError(w, "not found", http.StatusNotFound)
@@ -119,12 +141,28 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 			} else if splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to do something with collection in a non-existent database
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				writeError(w, "unable to create collection: bad resource path", http.StatusNotFound)
+				writeError(w, "unable to create collection: bad resource path", http.StatusBadRequest)
 				return
 			} else if splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
 				writeError(w, "containing collection/document does not exist", http.StatusNotFound)
+				return
+			} else if r.Method == http.MethodPost && len(splitPath)%2 == 0 && splitPath[len(splitPath)-1] == "" {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "unable to create document: bad resource path", http.StatusBadRequest)
+				return
+			} else if r.Method == http.MethodPost && len(splitPath)%2 == 1 {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "unable to create document: not found", http.StatusNotFound)
+				return
+			} else {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				slog.Error("unhandled error in router")
+				http.Error(w, `"Malformed request"`, http.StatusForbidden)
 				return
 			}
 		} else if len(splitPath) == 2 {
@@ -132,6 +170,12 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 			fullPath = strings.TrimPrefix(fullPath, "/v1/")
 			db = router.dbfactory.CreateDatabase(fullPath + "/")
 			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
+		} else {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Content-Type", "application/json")
+			slog.Error("unhandled error in router")
+			http.Error(w, `"Malformed request"`, http.StatusForbidden)
+			return
 		}
 	}
 	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory, router.eventmanager, router.usertokenmap.GetUsername(providedtoken), router.schemapath)

@@ -94,7 +94,24 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		coll := dochandler.doc.GetCollection(collname)
 		slog.Info("have coll value", "coll", coll)
 		if coll == nil { // if this is true, it is either a PUT on a collection or an error
-			if len(splitPath) >= 4 && r.Method == http.MethodGet { // GET request on a subsequent collection or document
+			if r.Method == http.MethodDelete {
+				if len(splitPath)%2 == 1 {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "not found", http.StatusNotFound)
+					return
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "bad resource path", http.StatusNotFound)
+					return
+				}
+			} else if r.Method == http.MethodPatch && splitPath[len(splitPath)-1] == "" {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "cannot PATCH collections", http.StatusBadRequest)
+				return
+			} else if len(splitPath) >= 4 && (r.Method == http.MethodGet || r.Method == http.MethodPatch) { // GET request on a subsequent collection or document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
 				writeError(w, fmt.Sprintf("unable to retrieve collection %s: not found", collname), http.StatusNotFound)
@@ -109,7 +126,12 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 				w.Header().Set("Content-Type", "application/json")
 				writeError(w, fmt.Sprintf("unable to create collection: unable to retrieve collection %s: not found", collname), http.StatusNotFound)
 				return
-			} else if len(splitPath) == 4 && splitPath[3] == "" { // Need to create a new collection
+			} else if len(splitPath) == 4 && splitPath[3] == "" && r.Method == http.MethodPost {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, fmt.Sprintf("unable to create document: unable to retrieve collection %s: not found", collname), http.StatusNotFound)
+				return
+			} else if len(splitPath) == 4 && splitPath[3] == "" && r.Method == http.MethodPut { // Need to create a new collection
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				coll = dochandler.collFactory.CreateCollection(fullPath)
@@ -121,6 +143,11 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager, dochandler.username, dochandler.schemaPath)
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.handleColl(w, r) // document will only be followed by collection
+		return
+	} else if len(splitPath) >= 3 {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		writeError(w, "bad resource path", http.StatusBadRequest)
 		return
 	}
 
@@ -187,17 +214,19 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		var container containers.DocumentContainer
 		container = dochandler.container
 		if container == nil {
+			w.Header().Set("Content-Type", "application/json")
 			writeError(w, "not found", http.StatusNotFound)
 			return
 		} else {
 			document := container.GetDocument(w, docname)
 			if document == nil {
-				msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname)
-				writeError(w, msg, http.StatusNotFound)
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, fmt.Sprintf("unable to retrieve document %s: not found", docname), http.StatusNotFound)
 				return
 			} else {
 				jsonMessage, err = json.Marshal(document)
 				if err != nil {
+					w.Header().Set("Content-Type", "application/json")
 					slog.Error("Errored while marshalling document in document GET request", "error", err.Error())
 					http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 					return
@@ -421,5 +450,5 @@ func genRandName() (string, error) {
 		panic(err)
 	}
 
-	return base64.RawStdEncoding.EncodeToString(byteArray), nil
+	return base64.URLEncoding.EncodeToString(byteArray), nil
 }

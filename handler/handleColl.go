@@ -60,17 +60,59 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 		doc := collhandler.coll.GetDocObject(docname)
 		slog.Info("Checking if document is nil", "docname", docname, "doc is nil", doc == nil)
 		if doc == nil { // This is either an error stopping place, or the document is being created
-			if r.Method == http.MethodGet { // wants to do something with future colls/docs
+			if r.Method == http.MethodDelete {
+				if len(splitPath)%2 == 1 {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "not found", http.StatusNotFound)
+					return
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "bad resource path", http.StatusNotFound)
+					return
+				}
+			} else if (len(splitPath)%2 == 1 && splitPath[len(splitPath)-1] != "") || (len(splitPath)%2 == 0 && splitPath[len(splitPath)-1] == "") && r.Method == http.MethodGet {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "bad resource path", http.StatusBadRequest)
+				return
+			} else if r.Method == http.MethodGet { // wants to do something with future colls/docs
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
 				writeError(w, fmt.Sprintf("unable to retrieve document %s: not found", docname), http.StatusNotFound)
+				return
+			} else if len(splitPath)%2 == 0 && r.Method == http.MethodPatch {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "bad resource path", http.StatusBadRequest)
+				return
+			} else if len(splitPath)%2 == 1 && r.Method == http.MethodPost {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "unable to create document: not found", http.StatusNotFound)
+				return
+			} else if len(splitPath)%2 == 0 && r.Method == http.MethodPost {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "unable to create document: bad resource path", http.StatusBadRequest)
+				return
+			} else if r.Method == http.MethodPatch && splitPath[len(splitPath)-1] == "" {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "cannot PATCH collections", http.StatusBadRequest)
 				return
 			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
 				writeError(w, fmt.Sprintf("unable to create collection: unable to retrieve document %s: not found", docname), http.StatusNotFound)
 				return
-			} else if len(splitPath) == 3 {
+			} else if len(splitPath) == 3 && r.Method == http.MethodPatch {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "not found", http.StatusNotFound)
+				return
+			} else {
 				// Handle creating a new document.
 				// Read the request body.
 				body := collhandler.body

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
@@ -65,34 +66,33 @@ func (a Auth) handleAuth(w http.ResponseWriter, r *http.Request) {
 
 		var jsonValue jsondata.JSONValue
 		if err := json.Unmarshal(loginBody, &jsonValue); err != nil {
-			writeError(w, "Invalid JSON", http.StatusBadRequest)
+			writeError(w, fmt.Sprintf("unable to parse body: %v", err), http.StatusBadRequest)
+			return
+		}
+		type Login struct {
+			Username string
+		}
+		var login Login
+		if err := json.Unmarshal(loginBody, &login); err != nil {
+			writeError(w, fmt.Sprintf("unable to parse body: %v", err), http.StatusBadRequest)
 			return
 		}
 		slog.Info("Here is the unmarshalled login body", "loginBody", jsonValue)
 		schemaCompiler := jsonschema.NewCompiler()
 		if err := schemaCompiler.AddResource("loginschema.json", strings.NewReader(loginschema)); err != nil {
 			slog.Error("failed to add login schema resource")
-			writeError(w, "Internal server error", http.StatusInternalServerError)
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
 		schema, err := schemaCompiler.Compile("loginschema.json")
 		if err != nil {
-			writeError(w, "Failed to load schema", http.StatusBadRequest)
+			http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 			return
 		}
 		slog.Info("This is the schema to validate against", "login schema", &schema)
 		if err := jsonValue.Validate(schema); err != nil {
 			slog.Error("Errored while validating login body", "error", err.Error())
-			writeError(w, "JSON validation error", http.StatusBadRequest)
-			return
-		}
-
-		type Login struct {
-			Username string
-		}
-		var login Login
-		if err := json.Unmarshal(loginBody, &login); err != nil {
-			writeError(w, "Invalid JSON", http.StatusBadRequest)
+			writeError(w, "Invalid JSON error", http.StatusBadRequest)
 			return
 		}
 
