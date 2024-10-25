@@ -35,6 +35,7 @@ type SkipList[K cmp.Ordered, V any] struct {
 	head        *node[K, V]
 	maxLevel    int
 	probability float64
+	timestamp   atomic.Int64
 }
 
 // NewSkipList creates a new SkipList with the given maximum level and probability.
@@ -54,6 +55,7 @@ func NewSkipList[K cmp.Ordered, V any](maxLevel int, probability float64) *SkipL
 		head:        head,
 		maxLevel:    maxLevel,
 		probability: probability,
+		timestamp:   atomic.Int64{},
 	}
 }
 
@@ -205,6 +207,7 @@ func (s *SkipList[K, V]) Upsert(key K, check skiplistInterface.UpdateCheck[K, V]
 
 		// Unlock the predecessors after the insertion is complete.
 		s.unlockPreds(locked)
+		s.timestamp.Add(1)
 		return true, nil
 	}
 }
@@ -251,6 +254,7 @@ func (s *SkipList[K, V]) Remove(key K) (removedValue V, removed bool) {
 
 			// Return the value of the removed node.
 			val, _ := victim.value.Load().(V)
+			s.timestamp.Add(1)
 			return val, true
 		}
 	}
@@ -269,33 +273,55 @@ func (s *SkipList[K, V]) Find(key K) (foundValue V, found bool) {
 }
 
 // Query retrieves all key-value pairs within the specified range [start, end].
-// It supports context for cancellation.
+// It ensures a consistent view by checking the timestamp before and after the query.
+// If the timestamp changes, it restarts the query process.
 func (s *SkipList[K, V]) Query(ctx context.Context, start K, end K) (results []skiplistInterface.Pair[K, V], err error) {
-	curr := s.head
-	// Traverse from the highest level to find the start key.
-	for level := s.maxLevel - 1; level >= 0; level-- {
-		nextNode := curr.next[level].Load()
-		for nextNode != nil && nextNode.key < start {
-			curr = nextNode
-			nextNode = curr.next[level].Load()
-		}
-	}
-
-	// Collect nodes within the range [start, end].
-	curr = curr.next[0].Load()
-	for curr != nil && curr.key <= end {
-		// If the context is canceled, return an error.
+	for {
+		// Check if the context is canceled before starting the query.
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		// If the current node is fully linked and not marked, add it to the results.
-		if curr.fullyLinked.Load() && !curr.marked.Load() {
-			val, _ := curr.value.Load().(V)
-			results = append(results, Pair[K, V]{Key: curr.key, Value: val})
+
+		// Read the timestamp at the beginning.
+		initialTimestamp := s.timestamp.Load()
+
+		var tempResults []skiplistInterface.Pair[K, V]
+
+		curr := s.head
+		// Traverse from the highest level to find the start key.
+		for level := s.maxLevel - 1; level >= 0; level-- {
+			nextNode := curr.next[level].Load()
+			for nextNode != nil && nextNode.key < start {
+				curr = nextNode
+				nextNode = curr.next[level].Load()
+			}
 		}
+
+		// Collect nodes within the range [start, end].
 		curr = curr.next[0].Load()
+		for curr != nil && curr.key <= end {
+			// If the context is canceled, return an error.
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			// If the current node is fully linked and not marked, add it to the results.
+			if curr.fullyLinked.Load() && !curr.marked.Load() {
+				val, _ := curr.value.Load().(V)
+				tempResults = append(tempResults, Pair[K, V]{Key: curr.key, Value: val})
+			}
+			curr = curr.next[0].Load()
+		}
+
+		// Read the timestamp at the end.
+		finalTimestamp := s.timestamp.Load()
+
+		// If the timestamp hasn't changed, return the results.
+		if initialTimestamp == finalTimestamp {
+			return tempResults, nil
+		}
+
+		// If the timestamp has changed, restart the query.
 	}
-	return results, nil
 }
 
 // SkipListFactory is a factory for creating SkipList instances.
