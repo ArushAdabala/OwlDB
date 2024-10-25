@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
 // A writeFlusher is a combined ResponseWriter and Flusher.
@@ -26,14 +26,14 @@ type writeFlusher interface {
 // A Subscriber is a representation of a user that is subscribed to a document or collection.
 type Subscriber struct {
 	channel chan string     // listen for updates on this channel
-	token   string          // the identifier for the subscriber is their token
+	Token   string          // the identifier for the subscriber is their token
 	ctx     context.Context // if the client closes their connection, the context is Done
 }
 
 // An EventManager is a manager of all subscribers to all documents and collections.
 type EventManager struct {
 	// The keys are the paths of the structure they're subscribed to, and the values are the tokens
-	subscribers *skiplist.SkipList[string, []*Subscriber]
+	Subscribers skiplistInterface.DBIndex[string, []*Subscriber]
 }
 
 // An EventManagerFactory is a factory for creating EventManager instances.
@@ -46,9 +46,9 @@ func NewEventManagerFactory() *EventManagerFactory {
 }
 
 // CreateEventManager creates a new instance of EventManager. This should only be called once during set-up.
-func (emf *EventManagerFactory) CreateEventManager() *EventManager {
+func (emf *EventManagerFactory) CreateEventManager(eventslfactory skiplistInterface.SkipListFactory[string, []*Subscriber]) *EventManager {
 	em := &EventManager{
-		subscribers: skiplist.NewSkipList[string, []*Subscriber](16, 0.5),
+		Subscribers: eventslfactory.CreateSkipList(16, 0.5),
 	}
 	return em
 }
@@ -67,13 +67,13 @@ func (em *EventManager) notify(eventName string, subscriberpath, msgpath string,
 
 	// Build message with appropriate fields
 	msg := fmt.Sprintf("event: %s\ndata: %s\nid: %d\n\n", eventName, data, id)
-	_, exist := em.subscribers.Find(subscriberpath)
+	_, exist := em.Subscribers.Find(subscriberpath)
 	slog.Info("There are subscribers", "subscribers exist", exist, "subscriber path", subscriberpath)
-	if subs, exists := em.subscribers.Find(subscriberpath); exists { // Update subscribers if there are any
+	if subs, exists := em.Subscribers.Find(subscriberpath); exists { // Update subscribers if there are any
 		slog.Info("Sending", "msg", msg)
 		for _, sub := range subs {
 			sub.channel <- msg
-			slog.Info("Sending on channel to", "token", sub.token)
+			slog.Info("Sending on channel to", "token", sub.Token)
 		}
 		slog.Info("Finished sending notifications for", "message path", msgpath)
 	} else {
@@ -114,11 +114,11 @@ func (em *EventManager) NotifyDocumentDelete(path string) {
 func (em *EventManager) AddSubscriber(path string, channel chan string, ctx context.Context, token string) bool {
 	var subs []*Subscriber
 	var exists bool
-	if subs, exists = em.subscribers.Find(path); !exists {
+	if subs, exists = em.Subscribers.Find(path); !exists {
 		subs = make([]*Subscriber, 0)
 	}
-	subs = append(subs, &Subscriber{channel: channel, ctx: ctx, token: token})
-	updated, err := em.subscribers.Upsert(path, func(key string, currValue []*Subscriber, exists bool) ([]*Subscriber, error) {
+	subs = append(subs, &Subscriber{channel: channel, ctx: ctx, Token: token})
+	updated, err := em.Subscribers.Upsert(path, func(key string, currValue []*Subscriber, exists bool) ([]*Subscriber, error) {
 		return subs, nil
 	})
 
@@ -129,15 +129,15 @@ func (em *EventManager) AddSubscriber(path string, channel chan string, ctx cont
 // RemoveSubscriber removes a subscriber from the appropriate document or collection in the event manager's
 // skiplist of subscribers. If it was unsuccessful, it returns false.
 func (em *EventManager) RemoveSubscriber(path string, channel chan string, ctx context.Context, token string) bool {
-	delsub := &Subscriber{channel: channel, ctx: ctx, token: token}
-	if subs, exists := em.subscribers.Find(path); exists {
+	delsub := &Subscriber{channel: channel, ctx: ctx, Token: token}
+	if subs, exists := em.Subscribers.Find(path); exists {
 		var newSubs []*Subscriber
 		for _, sub := range subs {
 			if sub != delsub {
 				newSubs = append(newSubs, sub)
 			}
 		}
-		updated, err := em.subscribers.Upsert(path, func(key string, currValue []*Subscriber, exists bool) ([]*Subscriber, error) {
+		updated, err := em.Subscribers.Upsert(path, func(key string, currValue []*Subscriber, exists bool) ([]*Subscriber, error) {
 			return newSubs, nil
 		})
 		return updated && err == nil
@@ -219,12 +219,12 @@ func (em *EventManager) sendInitial(subscriberpath, msgpath string, contents con
 	evt.WriteString(fmt.Sprintf("event: update\ndata: %s\nid: %d\n\n", string(mar), id))
 
 	// Build message with appropriate fields
-	_, exist := em.subscribers.Find(subscriberpath)
+	_, exist := em.Subscribers.Find(subscriberpath)
 	slog.Info("There are subscribers initially", "subscribers exist", exist, "subscriber path", subscriberpath)
-	if subs, exists := em.subscribers.Find(subscriberpath); exists { // Update subscribers if there are any
+	if subs, exists := em.Subscribers.Find(subscriberpath); exists { // Update subscribers if there are any
 		slog.Info("Sending initial", "msg", evt.String())
 		for _, sub := range subs {
-			slog.Info("Sending initial message to", "token", sub.token)
+			slog.Info("Sending initial message to", "token", sub.Token)
 			wf.Write(evt.Bytes())
 			wf.Flush()
 

@@ -12,10 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
 // A DatabaseHandler is a container of the current database being operated on, the overarching
@@ -23,19 +22,22 @@ import (
 // DatabaseHandler should only be instantiated inside of route, and then HandleDB will
 // operate on the DatabaseHandler.
 type DatabaseHandler struct {
-	owldb        odbInterface.OwlDB
-	db           containers.DocumentContainer
-	body         []byte
-	docFactory   containers.DocumentFactory
-	eventmanager sseinterface.EventManager
-	username     string
-	schemaPath   string
+	owldb              odbInterface.OwlDB
+	db                 containers.DocumentContainer
+	body               []byte
+	colFactory         containers.CollectionFactory
+	docFactory         containers.DocumentFactory
+	eventmanager       EventManager
+	username           string
+	docslfactory       skiplistInterface.SkipListFactory[string, containers.Document]
+	containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer]
+	schemaPath         string
 }
 
 // NewDatabaseHandler creates a pointer to a new DatabaseHandler with all of its fields initialized
 // and returns that DatabaseHandler to the caller. None of the parameters passed should be nil.
-func NewDatabaseHandler(owldb odbInterface.OwlDB, db containers.DocumentContainer, body []byte, docFact containers.DocumentFactory, em sseinterface.EventManager, username string, schemaPath string) *DatabaseHandler {
-	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em, username: username, schemaPath: schemaPath}
+func NewDatabaseHandler(docslfactory skiplistInterface.SkipListFactory[string, containers.Document], containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer], owldb odbInterface.OwlDB, db containers.DocumentContainer, body []byte, colFact containers.CollectionFactory, docFact containers.DocumentFactory, em EventManager, username string, schemaPath string) *DatabaseHandler {
+	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em, username: username, colFactory: colFact, docslfactory: docslfactory, containerslfactory: containerslfactory, schemaPath: schemaPath}
 }
 
 // handleDB is a handler function which handles requests on databases, or passes on responsibility
@@ -145,15 +147,14 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				returnPath := fullPath[strings.Index(fullPath, "/"):]
-				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath, dbhandler.username)
+				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath, dbhandler.username, dbhandler.containerslfactory)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname {
 			slog.Info("Overwriting document on put in handleDB")
-			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), dbhandler.username)
+			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), dbhandler.username, dbhandler.containerslfactory)
 		}
-
-		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body, dbhandler.eventmanager, dbhandler.username, dbhandler.schemaPath)
+		dochandler := NewDocumentHandler(dbhandler.docslfactory, dbhandler.containerslfactory, dbhandler.db, doc, dbhandler.colFactory, dbhandler.docFactory, dbhandler.body, dbhandler.eventmanager, dbhandler.username, dbhandler.schemaPath)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.handleDoc(w, r)

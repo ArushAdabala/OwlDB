@@ -15,9 +15,8 @@ import (
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
 	"github.com/santhosh-tekuri/jsonschema/v5"
 )
@@ -27,13 +26,16 @@ import (
 // DocumentHandler should only be instantiated inside of HandleColl or HandleDB, and then HandleDoc will
 // operate on the DocumentHandler.
 type DocumentHandler struct {
-	container    containers.DocumentContainer
-	doc          containers.Document
-	collFactory  containers.CollectionFactory
-	body         []byte
-	eventManager sseinterface.EventManager
-	username     string
-	schemaPath   string
+	container          containers.DocumentContainer
+	doc                containers.Document
+	collFactory        containers.CollectionFactory
+	docFactory         containers.DocumentFactory
+	body               []byte
+	eventManager       EventManager
+	username           string
+	docslfactory       skiplistInterface.SkipListFactory[string, containers.Document]
+	containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer]
+	schemaPath         string
 }
 
 type PatchBody struct {
@@ -71,8 +73,8 @@ const PatchSchema = `{
 
 // NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
 // and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
-func NewDocumentHandler(container containers.DocumentContainer, doc containers.Document, collFact containers.CollectionFactory, body []byte, em sseinterface.EventManager, username string, schemaPath string) *DocumentHandler {
-	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body, eventManager: em, username: username, schemaPath: schemaPath}
+func NewDocumentHandler(docslfactory skiplistInterface.SkipListFactory[string, containers.Document], containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer], container containers.DocumentContainer, doc containers.Document, collFact containers.CollectionFactory, docFact containers.DocumentFactory, body []byte, em EventManager, username string, schemaPath string) *DocumentHandler {
+	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, docFactory: docFact, body: body, eventManager: em, username: username, docslfactory: docslfactory, containerslfactory: containerslfactory, schemaPath: schemaPath}
 }
 
 // handleDoc is a handler function which handles requests on documents, or passes on responsibility
@@ -134,13 +136,13 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 			} else if len(splitPath) == 4 && splitPath[3] == "" && r.Method == http.MethodPut { // Need to create a new collection
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
-				coll = dochandler.collFactory.CreateCollection(fullPath)
+				coll = dochandler.collFactory.CreateCollection(fullPath, dochandler.docslfactory)
 				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
 			} else {
 				slog.Info("no cases are matching")
 			}
 		}
-		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager, dochandler.username, dochandler.schemaPath)
+		collhandler := NewCollectionHandler(dochandler.docslfactory, dochandler.containerslfactory, dochandler.doc, coll, dochandler.docFactory, dochandler.collFactory, dochandler.body, dochandler.eventManager, dochandler.username, dochandler.schemaPath)
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.handleColl(w, r) // document will only be followed by collection
 		return

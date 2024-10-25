@@ -6,55 +6,48 @@ import (
 	"math/rand"
 	"sync"
 	"sync/atomic"
+
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
-// Pair represents a key-value pair.
+// Pair represents a key-value pair used in the skip list.
 type Pair[K cmp.Ordered, V any] struct {
 	Key   K
 	Value V
 }
 
-// UpdateCheck is a function used in Upsert to decide how to update or insert a value.
+// UpdateCheck is a function type used for updating values in the skip list.
 type UpdateCheck[K cmp.Ordered, V any] func(key K, currValue V, exists bool) (newValue V, err error)
 
-// Node represents a node in the skip list.
+// node represents a single node in the skip list.
 type node[K cmp.Ordered, V any] struct {
-	mtx sync.Mutex
-
-	key   K
-	value atomic.Value // holds V
-
-	next  []*atomic.Pointer[node[K, V]]
-	level int
-
-	// Atomic flags for marking and fully linked status.
+	mtx         sync.Mutex
+	key         K
+	value       atomic.Value
+	next        []atomic.Pointer[node[K, V]]
+	level       int
 	marked      atomic.Bool
 	fullyLinked atomic.Bool
 }
 
-// SkipList represents the skip list.
+// SkipList represents the skip list data structure.
 type SkipList[K cmp.Ordered, V any] struct {
 	head        *node[K, V]
 	maxLevel    int
 	probability float64
 }
 
-// NewSkipList creates a new SkipList.
+// NewSkipList creates a new SkipList with the given maximum level and probability.
 func NewSkipList[K cmp.Ordered, V any](maxLevel int, probability float64) *SkipList[K, V] {
 	if maxLevel <= 0 {
-		maxLevel = 16 // default max level
+		maxLevel = 16
 	}
 	if probability <= 0 || probability >= 1 {
-		probability = 0.5 // default probability
+		probability = 0.5
 	}
 	head := &node[K, V]{
-		next:  make([]*atomic.Pointer[node[K, V]], maxLevel),
+		next:  make([]atomic.Pointer[node[K, V]], maxLevel),
 		level: maxLevel - 1,
-	}
-	// Initialize the next pointers in head.
-	for i := range head.next {
-		var ptr atomic.Pointer[node[K, V]]
-		head.next[i] = &ptr
 	}
 
 	return &SkipList[K, V]{
@@ -64,7 +57,17 @@ func NewSkipList[K cmp.Ordered, V any](maxLevel int, probability float64) *SkipL
 	}
 }
 
-// randomLevel generates a random level for a new node.
+// GetKey returns the key of the Pair.
+func (p Pair[K, V]) GetKey() K {
+	return p.Key
+}
+
+// GetValue returns the value of the Pair.
+func (p Pair[K, V]) GetValue() V {
+	return p.Value
+}
+
+// randomLevel generates a random level for a new node based on the skip list's probability.
 func (s *SkipList[K, V]) randomLevel() int {
 	level := 0
 	for rand.Float64() < s.probability && level < s.maxLevel-1 {
@@ -73,189 +76,191 @@ func (s *SkipList[K, V]) randomLevel() int {
 	return level
 }
 
-// findNode finds a node and its predecessors and successors.
-func (s *SkipList[K, V]) findNode(key K, preds, succs []*node[K, V]) (found *node[K, V], foundLevel int) {
+// find locates the position of the given key in the skip list.
+// It returns the found node (if any), and the lists of predecessors and successors.
+func (s *SkipList[K, V]) find(key K) (found *node[K, V], predecessors, successors []*node[K, V]) {
+	predecessors = make([]*node[K, V], s.maxLevel)
+	successors = make([]*node[K, V], s.maxLevel)
 	pred := s.head
-	foundLevel = -1
 	for level := s.maxLevel - 1; level >= 0; level-- {
-		currPtr := pred.next[level]
-		curr := currPtr.Load()
+		curr := pred.next[level].Load()
+		// Traverse the list at the current level until we find the right position.
 		for curr != nil && curr.key < key {
 			pred = curr
-			currPtr = pred.next[level]
-			curr = currPtr.Load()
+			curr = pred.next[level].Load()
 		}
-		if foundLevel == -1 && curr != nil && curr.key == key {
-			foundLevel = level
+		// If the current key matches the search key, store the found node.
+		if curr != nil && curr.key == key {
 			found = curr
 		}
-		preds[level] = pred
-		succs[level] = curr
+		// Store the predecessors and successors for the current level.
+		predecessors[level] = pred
+		successors[level] = curr
 	}
-	return found, foundLevel
+	return found, predecessors, successors
 }
 
-// lockPredecessors is a helper function that locks predecessors in the skip list.
-// If the operation is an upsert, it locks from top to bottom.
-// If the operation is a removal, it locks from bottom to top.
-func lockPredecessors[K cmp.Ordered, V any](
-	preds []*node[K, V],
-	topLevel int,
-	isUpsert bool,
-) ([]*node[K, V], bool) {
-	var lockedPreds []*node[K, V]
-	valid := true
+// lockPredsDescending locks the predecessors from the given start level down to the end level.
+// It returns the list of locked predecessors and a boolean indicating if the operation is valid.
+func (s *SkipList[K, V]) lockPredsDescending(predecessors, successors []*node[K, V], startLevel, endLevel int) (lockedPreds []*node[K, V], valid bool) {
 	var prevPred *node[K, V]
-
-	// Determine the locking order based on operation type.
-	start, end, step := 0, topLevel+1, 1
-	if !isUpsert {
-		start, end, step = topLevel, -1, -1
-	}
-
-	for level := start; valid && level != end; level += step {
-		pred := preds[level]
-		if pred != prevPred {
-			pred.mtx.Lock()
-			lockedPreds = append(lockedPreds, pred)
-			prevPred = pred
+	valid = true
+	for level := startLevel; valid && level >= endLevel; level-- {
+		// Lock the predecessor if it has not been previously locked.
+		if predecessors[level] != prevPred {
+			predecessors[level].mtx.Lock()
+			lockedPreds = append(lockedPreds, predecessors[level])
+			prevPred = predecessors[level]
 		}
-		// Validate that the predecessor is still in a valid state for insertion/removal.
-		if pred.marked.Load() {
-			valid = false
+		// Check if the node is marked or if the connection is broken.
+		marked := predecessors[level].marked.Load() || (successors[level] != nil && successors[level].marked.Load())
+		connected := predecessors[level].next[level].Load() != successors[level]
+		valid = !(marked || connected)
+		if !valid {
 			break
 		}
 	}
-
-	// If not valid, unlock all locked predecessors.
-	if !valid {
-		unlockPredecessors(lockedPreds)
-	}
-
 	return lockedPreds, valid
 }
 
-// unlockPredecessors unlocks a list of locked predecessors.
-func unlockPredecessors[K cmp.Ordered, V any](lockedPreds []*node[K, V]) {
+// lockPredsAscending locks the predecessors from the given start level up to the end level for the victim node.
+// It returns the list of locked predecessors and a boolean indicating if the operation is valid.
+func (s *SkipList[K, V]) lockPredsAscending(predecessors []*node[K, V], startLevel, endLevel int, victim *node[K, V]) (lockedPreds []*node[K, V], valid bool) {
+	var prevPred *node[K, V]
+	valid = true
+	for level := startLevel; valid && level <= endLevel; level++ {
+		// Lock the predecessor if it has not been previously locked.
+		if predecessors[level] != prevPred {
+			predecessors[level].mtx.Lock()
+			lockedPreds = append(lockedPreds, predecessors[level])
+			prevPred = predecessors[level]
+		}
+		// Check if the node is marked or if the connection is broken.
+		marked := predecessors[level].marked.Load()
+		connected := predecessors[level].next[level].Load() != victim
+		valid = !(marked || connected)
+		if !valid {
+			break
+		}
+	}
+	return lockedPreds, valid
+}
+
+// unlockPreds unlocks all the locked predecessors.
+func (s *SkipList[K, V]) unlockPreds(lockedPreds []*node[K, V]) {
 	for _, pred := range lockedPreds {
 		pred.mtx.Unlock()
 	}
 }
 
-// Upsert inserts or updates a node in the skip list.
-func (s *SkipList[K, V]) Upsert(key K, check UpdateCheck[K, V]) (updated bool, err error) {
-	var (
-		preds = make([]*node[K, V], s.maxLevel)
-		succs = make([]*node[K, V], s.maxLevel)
-	)
+// Upsert inserts or updates a node with the given key in the skip list.
+// The update is controlled by the UpdateCheck function.
+func (s *SkipList[K, V]) Upsert(key K, check skiplistInterface.UpdateCheck[K, V]) (updated bool, err error) {
 	for {
-		found, _ := s.findNode(key, preds, succs)
-		if found != nil && found.fullyLinked.Load() && !found.marked.Load() {
-			// Node found, lock it.
-			found.mtx.Lock()
-			// Call the check function.
-			currValue, _ := found.value.Load().(V)
+		foundNode, predecessors, successors := s.find(key)
+		// If the node is found and is fully linked, update its value.
+		if foundNode != nil && foundNode.fullyLinked.Load() && !foundNode.marked.Load() {
+			foundNode.mtx.Lock()
+			defer foundNode.mtx.Unlock()
+
+			currValue, _ := foundNode.value.Load().(V)
 			newValue, err := check(key, currValue, true)
 			if err != nil {
-				found.mtx.Unlock()
 				return false, err
 			}
-			found.value.Store(newValue)
-			found.mtx.Unlock()
-			return true, nil
-		} else {
-			// Node not found, prepare to insert.
-			topLevel := s.randomLevel()
-			newNode := &node[K, V]{
-				key:   key,
-				next:  make([]*atomic.Pointer[node[K, V]], topLevel+1),
-				level: topLevel,
-			}
-			// Initialize the next pointers in newNode.
-			for i := range newNode.next {
-				var ptr atomic.Pointer[node[K, V]]
-				newNode.next[i] = &ptr
-			}
-			// Call the check function.
-			var zeroV V
-			newValue, err := check(key, zeroV, false)
-			if err != nil {
-				return false, err
-			}
-			newNode.value.Store(newValue)
-
-			// Lock predecessors from highest level down to level 0
-			lockedPreds, valid := lockPredecessors(preds, topLevel, true)
-			if !valid {
-				continue
-			}
-
-			// Insert new node.
-			for level := 0; level <= topLevel; level++ {
-				newNode.next[level].Store(succs[level])
-				preds[level].next[level].Store(newNode)
-			}
-			newNode.fullyLinked.Store(true)
-
-			// Unlock all locked predecessors.
-			unlockPredecessors(lockedPreds)
+			// Store the new value in the found node.
+			foundNode.value.Store(newValue)
 			return true, nil
 		}
+
+		// Create a new node with a random level.
+		topLevel := s.randomLevel()
+		newNode := &node[K, V]{
+			key:   key,
+			next:  make([]atomic.Pointer[node[K, V]], topLevel+1),
+			level: topLevel,
+		}
+
+		// Get the new value for the new node.
+		var def V
+		new, err := check(key, def, false)
+		if err != nil {
+			return false, err
+		}
+		newNode.value.Store(new)
+
+		// Lock the predecessors before inserting the new node.
+		locked, valid := s.lockPredsDescending(predecessors, successors, topLevel, 0)
+		if !valid {
+			s.unlockPreds(locked)
+			continue
+		}
+
+		// Insert the new node by updating the pointers.
+		for level := 0; level <= topLevel; level++ {
+			newNode.next[level].Store(successors[level])
+			predecessors[level].next[level].Store(newNode)
+		}
+		newNode.fullyLinked.Store(true)
+
+		// Unlock the predecessors after the insertion is complete.
+		s.unlockPreds(locked)
+		return true, nil
 	}
 }
 
-// Remove deletes a node from the skip list.
+// Remove deletes a node with the given key from the skip list.
+// It returns the value of the removed node if found.
 func (s *SkipList[K, V]) Remove(key K) (removedValue V, removed bool) {
-	var (
-		preds = make([]*node[K, V], s.maxLevel)
-		succs = make([]*node[K, V], s.maxLevel)
-	)
-	isMarked := false
 	var victim *node[K, V]
-	topLevel := -1
+	isMarked := false
 	for {
-		found, _ := s.findNode(key, preds, succs)
-		if found != nil && found.fullyLinked.Load() && !found.marked.Load() {
-			// Node found, lock it.
-			if !isMarked {
-				victim = found
-				topLevel = victim.level
-				victim.mtx.Lock()
-				if victim.marked.Load() {
-					victim.mtx.Unlock()
-					return removedValue, false
-				}
-				victim.marked.Store(true)
-				isMarked = true
-				// Do not unlock victim yet
+		foundNode, predecessors, _ := s.find(key)
+		// If the node is not found or is not fully linked, return false.
+		if foundNode == nil || !foundNode.fullyLinked.Load() || foundNode.marked.Load() {
+			return removedValue, false
+		}
+
+		// Mark the node for removal if it has not been marked yet.
+		if !isMarked {
+			victim = foundNode
+			topLevel := victim.level
+			victim.mtx.Lock()
+			if victim.marked.Load() {
+				victim.mtx.Unlock()
+				return removedValue, false
 			}
-			// Lock predecessors from highest level down to level 0
-			lockedPreds, valid := lockPredecessors(preds, topLevel, false)
+			victim.marked.Store(true)
+			isMarked = true
+
+			// Lock the predecessors before removing the victim node.
+			locked, valid := s.lockPredsAscending(predecessors, 0, topLevel, victim)
 			if !valid {
+				s.unlockPreds(locked)
 				victim.mtx.Unlock()
 				continue
 			}
-			// Remove node.
-			for level := topLevel; level >= 0; level-- {
-				preds[level].next[level].Store(victim.next[level].Load())
+
+			// Update the pointers to remove the victim node.
+			for level := 0; level <= topLevel; level++ {
+				predecessors[level].next[level].Store(victim.next[level].Load())
 			}
-			// Now we can unlock victim
+
 			victim.mtx.Unlock()
-			// Unlock all locked predecessors.
-			unlockPredecessors(lockedPreds)
+			s.unlockPreds(locked)
+
+			// Return the value of the removed node.
 			val, _ := victim.value.Load().(V)
 			return val, true
-		} else {
-			return removedValue, false
 		}
 	}
 }
 
+// Find searches for a node with the given key in the skip list.
+// It returns the value if the node is found.
 func (s *SkipList[K, V]) Find(key K) (foundValue V, found bool) {
-	var preds = make([]*node[K, V], s.maxLevel)
-	var succs = make([]*node[K, V], s.maxLevel)
-
-	foundNode, _ := s.findNode(key, preds, succs)
+	foundNode, _, _ := s.find(key)
+	// If the node is found and is fully linked, return its value.
 	if foundNode != nil && foundNode.fullyLinked.Load() && !foundNode.marked.Load() {
 		val, _ := foundNode.value.Load().(V)
 		return val, true
@@ -263,10 +268,11 @@ func (s *SkipList[K, V]) Find(key K) (foundValue V, found bool) {
 	return foundValue, false
 }
 
-// Query returns all elements with keys between start and end inclusive.
-func (s *SkipList[K, V]) Query(ctx context.Context, start K, end K) (results []Pair[K, V], err error) {
+// Query retrieves all key-value pairs within the specified range [start, end].
+// It supports context for cancellation.
+func (s *SkipList[K, V]) Query(ctx context.Context, start K, end K) (results []skiplistInterface.Pair[K, V], err error) {
 	curr := s.head
-	// Find the starting point.
+	// Traverse from the highest level to find the start key.
 	for level := s.maxLevel - 1; level >= 0; level-- {
 		nextNode := curr.next[level].Load()
 		for nextNode != nil && nextNode.key < start {
@@ -274,19 +280,33 @@ func (s *SkipList[K, V]) Query(ctx context.Context, start K, end K) (results []P
 			nextNode = curr.next[level].Load()
 		}
 	}
-	// Traverse level 0.
+
+	// Collect nodes within the range [start, end].
 	curr = curr.next[0].Load()
 	for curr != nil && curr.key <= end {
-		select {
-		case <-ctx.Done():
+		// If the context is canceled, return an error.
+		if ctx.Err() != nil {
 			return nil, ctx.Err()
-		default:
-			if curr.fullyLinked.Load() && !curr.marked.Load() {
-				val, _ := curr.value.Load().(V)
-				results = append(results, Pair[K, V]{Key: curr.key, Value: val})
-			}
-			curr = curr.next[0].Load()
 		}
+		// If the current node is fully linked and not marked, add it to the results.
+		if curr.fullyLinked.Load() && !curr.marked.Load() {
+			val, _ := curr.value.Load().(V)
+			results = append(results, Pair[K, V]{Key: curr.key, Value: val})
+		}
+		curr = curr.next[0].Load()
 	}
 	return results, nil
+}
+
+// SkipListFactory is a factory for creating SkipList instances.
+type SkipListFactory[K cmp.Ordered, V any] struct{}
+
+// CreateSkipList creates a new SkipList instance with the specified parameters.
+func (f *SkipListFactory[K, V]) CreateSkipList(maxLevel int, p float64) skiplistInterface.DBIndex[K, V] {
+	return NewSkipList[K, V](maxLevel, p)
+}
+
+// NewFactory returns a new SkipListFactory instance.
+func NewFactory[K cmp.Ordered, V any]() skiplistInterface.SkipListFactory[K, V] {
+	return &SkipListFactory[K, V]{}
 }

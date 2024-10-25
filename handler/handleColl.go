@@ -11,9 +11,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
 // A CollectionHandler is a container of the current collection being operated on, the document
@@ -21,20 +20,22 @@ import (
 // CollectionHandler should only be instantiated inside of HandleDoc, and then HandleColl will
 // operate on the CollectionHandler.
 type CollectionHandler struct {
-	doc  containers.Document
-	coll containers.DocumentContainer
-	// FIXED: Needed access to body because io.ReadAll clears buffers
-	body         []byte
-	docFactory   containers.DocumentFactory
-	eventmanager sseinterface.EventManager
-	username     string
-	schemaPath   string
+	doc                containers.Document
+	coll               containers.DocumentContainer
+	body               []byte
+	docFactory         containers.DocumentFactory
+	colFactory         containers.CollectionFactory
+	eventmanager       EventManager
+	username           string
+	docslfactory       skiplistInterface.SkipListFactory[string, containers.Document]
+	containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer]
+	schemaPath         string
 }
 
 // NewCollectionHandler creates a pointer to a new CollectionHandler with all of its fields initialized
 // and returns that CollectionHandler to the caller. None of the parameters passed should be nil.
-func NewCollectionHandler(doc containers.Document, coll containers.DocumentContainer, docFact containers.DocumentFactory, body []byte, em sseinterface.EventManager, username string, schemaPath string) *CollectionHandler {
-	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, body: body, eventmanager: em, username: username, schemaPath: schemaPath}
+func NewCollectionHandler(docslfactory skiplistInterface.SkipListFactory[string, containers.Document], containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer], doc containers.Document, coll containers.DocumentContainer, docFact containers.DocumentFactory, colFact containers.CollectionFactory, body []byte, em EventManager, username string, schemaPath string) *CollectionHandler {
+	return &CollectionHandler{doc: doc, coll: coll, docFactory: docFact, colFactory: colFact, body: body, eventmanager: em, username: username, docslfactory: docslfactory, containerslfactory: containerslfactory, schemaPath: schemaPath}
 }
 
 // handleColl is a handler function which handles requests on collections, or passes on responsibility
@@ -136,14 +137,14 @@ func (collhandler CollectionHandler) handleColl(w http.ResponseWriter, r *http.R
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				returnPath := fullPath[strings.Index(fullPath, "/"):]
-				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath, collhandler.username)
+				doc = collhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath, collhandler.username, collhandler.containerslfactory)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname { // FIXED: Need to add AND conditional or it messes up GETS on collections
 			slog.Info("Overwriting document on put in handleColl")
-			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), collhandler.username)
+			doc = collhandler.docFactory.CreateDocument(bytes.Trim(collhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), collhandler.username, collhandler.containerslfactory)
 		}
-		dochandler := NewDocumentHandler(collhandler.coll, doc, collection.NewFactory(), collhandler.body, collhandler.eventmanager, collhandler.username, collhandler.schemaPath)
+		dochandler := NewDocumentHandler(collhandler.docslfactory, collhandler.containerslfactory, collhandler.coll, doc, collhandler.colFactory, collhandler.docFactory, collhandler.body, collhandler.eventmanager, collhandler.username, collhandler.schemaPath)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+collname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.handleDoc(w, r)
