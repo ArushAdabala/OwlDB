@@ -8,12 +8,12 @@ import (
 	"net/http"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
 // A Collection is a structure which contains a skiplist of documents.
 type Collection struct {
-	docs     *skiplist.SkipList[string, containers.Document]
+	docs     skiplistInterface.DBIndex[string, containers.Document]
 	fullPath string
 }
 
@@ -77,7 +77,7 @@ func (coll *Collection) GetAllDocObjs(w http.ResponseWriter) []containers.Docume
 
 	doclist := make([]containers.Document, 0)
 	for _, pair := range results {
-		document := pair.Value
+		document := pair.GetValue()
 		doclist = append(doclist, document)
 	}
 	return doclist
@@ -95,7 +95,7 @@ func (coll *Collection) GetAllDocuments(w http.ResponseWriter) []containers.DocC
 
 	doclist := make([]containers.DocContent, 0)
 	for _, pair := range results {
-		doc := pair.Value
+		doc := pair.GetValue()
 		if doc == nil {
 			return nil
 		}
@@ -122,9 +122,9 @@ func NewFactory() *collFactory {
 }
 
 // CreateCollection creates a new collection with its document storage initialized.
-func (f collFactory) CreateCollection(fullPath string) containers.DocumentContainer {
+func (f collFactory) CreateCollection(fullPath string, docslfactory skiplistInterface.SkipListFactory[string, containers.Document]) containers.DocumentContainer {
 	newcoll := Collection{
-		docs:     skiplist.NewSkipList[string, containers.Document](16, 0.5),
+		docs:     docslfactory.CreateSkipList(16, 0.5),
 		fullPath: fullPath,
 	}
 

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertoken"
 )
 
@@ -54,7 +55,7 @@ func TestHandleAuth(t *testing.T) {
 			}
 		}
 	}
-	utm := usertoken.NewFactory().CreateUserTokenMap()
+	utm := usertoken.NewFactory().CreateUserTokenMap(skiplist.NewFactory[string, string]())
 	auth := &Auth{
 		usertokenmap: utm,
 	}
