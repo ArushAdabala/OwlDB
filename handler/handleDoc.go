@@ -15,9 +15,8 @@ import (
 	"strings"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
 	"github.com/santhosh-tekuri/jsonschema/v5"
 )
@@ -27,13 +26,16 @@ import (
 // DocumentHandler should only be instantiated inside of HandleColl or HandleDB, and then HandleDoc will
 // operate on the DocumentHandler.
 type DocumentHandler struct {
-	container    containers.DocumentContainer
-	doc          containers.Document
-	collFactory  containers.CollectionFactory
-	body         []byte
-	eventManager sseinterface.EventManager
-	username     string
-	schemaPath   string
+	container          containers.DocumentContainer
+	doc                containers.Document
+	collFactory        containers.CollectionFactory
+	docFactory         containers.DocumentFactory
+	body               []byte
+	eventManager       EventManager
+	username           string
+	docslfactory       skiplistInterface.SkipListFactory[string, containers.Document]
+	containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer]
+	schemaPath         string
 }
 
 type PatchBody struct {
@@ -71,8 +73,8 @@ const PatchSchema = `{
 
 // NewDocumentHandler creates a pointer to a new DocumentHandler with all of its fields initialized
 // and returns that DocumentHandler to the caller. None of the parameters passed should be nil.
-func NewDocumentHandler(container containers.DocumentContainer, doc containers.Document, collFact containers.CollectionFactory, body []byte, em sseinterface.EventManager, username string, schemaPath string) *DocumentHandler {
-	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, body: body, eventManager: em, username: username, schemaPath: schemaPath}
+func NewDocumentHandler(docslfactory skiplistInterface.SkipListFactory[string, containers.Document], containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer], container containers.DocumentContainer, doc containers.Document, collFact containers.CollectionFactory, docFact containers.DocumentFactory, body []byte, em EventManager, username string, schemaPath string) *DocumentHandler {
+	return &DocumentHandler{container: container, doc: doc, collFactory: collFact, docFactory: docFact, body: body, eventManager: em, username: username, docslfactory: docslfactory, containerslfactory: containerslfactory, schemaPath: schemaPath}
 }
 
 // handleDoc is a handler function which handles requests on documents, or passes on responsibility
@@ -94,33 +96,60 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		coll := dochandler.doc.GetCollection(collname)
 		slog.Info("have coll value", "coll", coll)
 		if coll == nil { // if this is true, it is either a PUT on a collection or an error
-			if len(splitPath) >= 4 && r.Method == http.MethodGet { // GET request on a subsequent collection or document
+			if r.Method == http.MethodDelete {
+				if len(splitPath)%2 == 1 {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "not found", http.StatusNotFound)
+					return
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "bad resource path", http.StatusNotFound)
+					return
+				}
+			} else if r.Method == http.MethodPatch && splitPath[len(splitPath)-1] == "" {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, fmt.Sprintf(`"unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
+				writeError(w, "cannot PATCH collections", http.StatusBadRequest)
+				return
+			} else if len(splitPath) >= 4 && (r.Method == http.MethodGet || r.Method == http.MethodPatch) { // GET request on a subsequent collection or document
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, fmt.Sprintf("unable to retrieve collection %s: not found", collname), http.StatusNotFound)
 				return
 			} else if len(splitPath) >= 4 && splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut { // PUT request on a document
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+				writeError(w, "containing collection/document does not exist", http.StatusNotFound)
 				return
 			} else if len(splitPath) > 4 && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // PUT request on a future collection
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve collection %s: not found"`, collname), http.StatusNotFound)
+				writeError(w, fmt.Sprintf("unable to create collection: unable to retrieve collection %s: not found", collname), http.StatusNotFound)
 				return
-			} else if len(splitPath) == 4 && splitPath[3] == "" { // Need to create a new collection
+			} else if len(splitPath) == 4 && splitPath[3] == "" && r.Method == http.MethodPost {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, fmt.Sprintf("unable to create document: unable to retrieve collection %s: not found", collname), http.StatusNotFound)
+				return
+			} else if len(splitPath) == 4 && splitPath[3] == "" && r.Method == http.MethodPut { // Need to create a new collection
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
-				coll = dochandler.collFactory.CreateCollection(fullPath)
+				coll = dochandler.collFactory.CreateCollection(fullPath, dochandler.docslfactory)
 				slog.Info("Creating a nonexistent collection", "collname", collname, "coll is still nil", coll == nil)
 			} else {
 				slog.Info("no cases are matching")
 			}
 		}
-		collhandler := NewCollectionHandler(dochandler.doc, coll, document.NewFactory(), dochandler.body, dochandler.eventManager, dochandler.username, dochandler.schemaPath)
+		collhandler := NewCollectionHandler(dochandler.docslfactory, dochandler.containerslfactory, dochandler.doc, coll, dochandler.docFactory, dochandler.collFactory, dochandler.body, dochandler.eventManager, dochandler.username, dochandler.schemaPath)
 		slog.Info("Sending to handle collection", "collname", collname, "coll is not nil", coll != nil)
 		collhandler.handleColl(w, r) // document will only be followed by collection
+		return
+	} else if len(splitPath) >= 3 {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		writeError(w, "bad resource path", http.StatusBadRequest)
 		return
 	}
 
@@ -143,7 +172,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		// Get the container, create a new document, and add the document to the container.
 		container := dochandler.container
 		if container == nil {
-			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			writeError(w, "containing collection/document does not exist", http.StatusNotFound)
 			return
 		} else {
 			existed := false
@@ -154,7 +183,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 			// Handle "nooverwrite" mode
 			if mode == "nooverwrite" && existed {
 				// Mode is "nooverwrite" and doucment exists, so do not overwrite.
-				http.Error(w, `"Document already exists, cannot overwrite in 'nooverwrite' mode"`, http.StatusConflict) // fix message
+				writeError(w, "Document already exists, cannot overwrite in 'nooverwrite' mode", http.StatusConflict) // fix message
 				return
 			}
 
@@ -166,7 +195,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 
 			// Subscription added
 			slog.Info("Going to update subscribers to a document", "path", doc.GetReturnPath())
-			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, docname))
+			go dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, docname))
 			slog.Info("Finished updating subscribers to a document", "path", doc.GetReturnPath())
 			// Marshal the document's path.
 			jsonMessage, err = json.Marshal(map[string]string{"uri": r.Context().Value(ContextFullPath("fullPath")).(string)})
@@ -187,17 +216,19 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		var container containers.DocumentContainer
 		container = dochandler.container
 		if container == nil {
-			http.Error(w, `"not found"`, http.StatusNotFound)
+			w.Header().Set("Content-Type", "application/json")
+			writeError(w, "not found", http.StatusNotFound)
 			return
 		} else {
 			document := container.GetDocument(w, docname)
 			if document == nil {
-				msg := fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname)
-				http.Error(w, msg, http.StatusNotFound)
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, fmt.Sprintf("unable to retrieve document %s: not found", docname), http.StatusNotFound)
 				return
 			} else {
 				jsonMessage, err = json.Marshal(document)
 				if err != nil {
+					w.Header().Set("Content-Type", "application/json")
 					slog.Error("Errored while marshalling document in document GET request", "error", err.Error())
 					http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 					return
@@ -206,7 +237,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 				mode := r.URL.Query().Get("mode")
 				if mode == "subscribe" {
 					providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-					dochandler.eventManager.ServeHTTP(w, r, container.GetDocObject(docname).GetFullPath(), providedtoken)
+					dochandler.eventManager.ServeHTTP(w, r, container.GetDocObject(docname).GetFullPath(), providedtoken, container)
 				} else {
 					w.Header().Set("Content-Type", "application/json")
 				}
@@ -223,7 +254,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		// Get the database, create a new document, and add the document to the database.
 		container := dochandler.container
 		if container == nil {
-			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			writeError(w, "containing collection/document does not exist", http.StatusNotFound)
 			return
 		} else {
 			slog.Info("About to generate random name")
@@ -270,7 +301,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 			}
 
 			slog.Info("About to notify subscribers of document update")
-			dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, randName))
+			go dochandler.eventManager.NotifyDocumentUpdate(doc.GetFullPath(), container.GetDocument(w, randName))
 			returnPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 			returnPath += randName
 			// Marshal the document's path.
@@ -289,17 +320,17 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		slog.Info("Headers have been set in document delete")
 		container := dochandler.container
 		if container == nil {
-			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			writeError(w, "containing collection/document does not exist", http.StatusNotFound)
 			return
 		} else {
 			if container.GetDocument(w, docname) == nil {
-				http.Error(w, `"Document does not exist"`, http.StatusNotFound)
+				writeError(w, "Document does not exist", http.StatusNotFound)
 				return
 			}
 			deleteInfo := container.GetDocObject(docname).GetFullPath()
 			container.DeleteDocument(docname)
 
-			dochandler.eventManager.NotifyDocumentDelete(deleteInfo)
+			go dochandler.eventManager.NotifyDocumentDelete(deleteInfo)
 			status = http.StatusNoContent
 		}
 	case http.MethodPatch:
@@ -313,7 +344,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 
 		var jsonValue jsondata.JSONValue
 		if err := json.Unmarshal(patches, &jsonValue); err != nil {
-			http.Error(w, "Invalid JSON", http.StatusBadRequest)
+			writeError(w, "Invalid JSON", http.StatusBadRequest)
 			return
 		}
 		slog.Info("Here is the unmarshalled login body", "loginBody", jsonValue)
@@ -326,12 +357,12 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		}
 		schema, err := schemaCompiler.Compile("loginschema.json")
 		if err != nil {
-			http.Error(w, "Failed to load schema", http.StatusBadRequest)
+			writeError(w, "Failed to load schema", http.StatusBadRequest)
 			return
 		}
 		if err := jsonValue.Validate(schema); err != nil {
 			slog.Error("Errored while validating login body", "error", err.Error())
-			http.Error(w, "JSON validation error", http.StatusBadRequest)
+			writeError(w, "JSON validation error", http.StatusBadRequest)
 			return
 		}
 
@@ -342,7 +373,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		}
 
 		slog.Info("Notifying subscribers of patch update")
-		dochandler.eventManager.NotifyDocumentUpdate(dochandler.container.GetDocObject(docname).GetFullPath(), dochandler.container.GetDocument(w, docname))
+		go dochandler.eventManager.NotifyDocumentUpdate(dochandler.container.GetDocObject(docname).GetFullPath(), dochandler.container.GetDocument(w, docname))
 		jsonMessage, err = json.Marshal(PatchBody{
 			Path:    r.URL.Path,
 			Updated: !updated,
@@ -354,7 +385,7 @@ func (dochandler *DocumentHandler) handleDoc(w http.ResponseWriter, r *http.Requ
 		}
 		status = http.StatusOK
 	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
@@ -372,7 +403,7 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	if err != nil {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		http.Error(w, `"unable to read body"`, http.StatusBadRequest)
+		writeError(w, "unable to read body", http.StatusBadRequest)
 		return nil, false
 	}
 
@@ -383,7 +414,7 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	if err := json.Unmarshal(body, &jsonValue); err != nil {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		http.Error(w, fmt.Sprintf(`"body is invalid JSON: %v"`, err), http.StatusBadRequest)
+		writeError(w, fmt.Sprintf("body is invalid JSON: %v", err), http.StatusBadRequest)
 		return nil, false
 	}
 
@@ -392,7 +423,7 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	if err != nil {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		http.Error(w, `"Failed to load schema"`, http.StatusBadRequest)
+		writeError(w, "Failed to load schema", http.StatusBadRequest)
 		return nil, false
 	}
 
@@ -401,7 +432,7 @@ func docBodyCheck(w http.ResponseWriter, rBody io.ReadCloser, schemaPath string)
 	if err := jsonValue.Validate(validator.GetSchema()); err != nil {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		http.Error(w, `"JSON validation error"`, http.StatusBadRequest)
+		writeError(w, "JSON validation error", http.StatusBadRequest)
 		return nil, false
 	}
 
@@ -421,5 +452,5 @@ func genRandName() (string, error) {
 		panic(err)
 	}
 
-	return base64.RawStdEncoding.EncodeToString(byteArray), nil
+	return base64.URLEncoding.EncodeToString(byteArray), nil
 }

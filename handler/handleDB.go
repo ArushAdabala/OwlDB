@@ -9,12 +9,12 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
 // A DatabaseHandler is a container of the current database being operated on, the overarching
@@ -22,19 +22,22 @@ import (
 // DatabaseHandler should only be instantiated inside of route, and then HandleDB will
 // operate on the DatabaseHandler.
 type DatabaseHandler struct {
-	owldb        odbInterface.OwlDB
-	db           containers.DocumentContainer
-	body         []byte
-	docFactory   containers.DocumentFactory
-	eventmanager sseinterface.EventManager
-	username     string
-	schemaPath   string
+	owldb              odbInterface.OwlDB
+	db                 containers.DocumentContainer
+	body               []byte
+	colFactory         containers.CollectionFactory
+	docFactory         containers.DocumentFactory
+	eventmanager       EventManager
+	username           string
+	docslfactory       skiplistInterface.SkipListFactory[string, containers.Document]
+	containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer]
+	schemaPath         string
 }
 
 // NewDatabaseHandler creates a pointer to a new DatabaseHandler with all of its fields initialized
 // and returns that DatabaseHandler to the caller. None of the parameters passed should be nil.
-func NewDatabaseHandler(owldb odbInterface.OwlDB, db containers.DocumentContainer, body []byte, docFact containers.DocumentFactory, em sseinterface.EventManager, username string, schemaPath string) *DatabaseHandler {
-	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em, username: username, schemaPath: schemaPath}
+func NewDatabaseHandler(docslfactory skiplistInterface.SkipListFactory[string, containers.Document], containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer], owldb odbInterface.OwlDB, db containers.DocumentContainer, body []byte, colFact containers.CollectionFactory, docFact containers.DocumentFactory, em EventManager, username string, schemaPath string) *DatabaseHandler {
+	return &DatabaseHandler{owldb: owldb, db: db, body: body, docFactory: docFact, eventmanager: em, username: username, colFactory: colFact, docslfactory: docslfactory, containerslfactory: containerslfactory, schemaPath: schemaPath}
 }
 
 // handleDB is a handler function which handles requests on databases, or passes on responsibility
@@ -52,19 +55,74 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 	if len(splitPath) > 2 && (splitPath[2] != "" || r.Method == http.MethodPost) { // database must be followed by document
 		docname := splitPath[2]
 		doc := dbhandler.db.GetDocObject(docname)
-		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil)
-		if doc == nil { // If this is true, it is either a PUT on a document or an error
-			if len(splitPath) > 3 && splitPath[3] != "" && r.Method == http.MethodGet { // wants to get a doc or docs in a collection
+		slog.Info("Checking if document is nil in handleDB", "docname", docname, "doc is nil", doc == nil, "split path length", strconv.Itoa(len(splitPath)))
+		if doc == nil { // If this is true, it is either a PUT/POST on a document or an error
+			if r.Method == http.MethodDelete {
+				if len(splitPath)%2 == 1 {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "not found", http.StatusNotFound)
+					return
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "bad resource path", http.StatusNotFound)
+					return
+				}
+			} else if len(splitPath) > 3 {
+				if len(splitPath)%2 == 1 && ((splitPath[len(splitPath)-1] == "" && r.Method == http.MethodGet) || r.Method == http.MethodPatch) { // wants to get nested doc or docs
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, fmt.Sprintf("unable to retrieve document %s: not found", docname), http.StatusNotFound)
+					return
+				} else if (len(splitPath)%2 == 1 && splitPath[len(splitPath)-1] != "") || (len(splitPath)%2 == 0 && splitPath[len(splitPath)-1] == "") && r.Method == http.MethodGet {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "bad resource path", http.StatusBadRequest)
+					return
+				} else if len(splitPath)%2 == 0 && r.Method == http.MethodPatch {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "bad resource path", http.StatusBadRequest)
+					return
+				} else if splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, fmt.Sprintf("unable to create collection: unable to retrieve document %s: not found", docname), http.StatusNotFound)
+					return
+				} else if len(splitPath)%2 == 1 && r.Method == http.MethodPost {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "unable to create document: not found", http.StatusNotFound)
+					return
+				} else if len(splitPath)%2 == 0 && r.Method == http.MethodPost {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "unable to create document: bad resource path", http.StatusBadRequest)
+					return
+				} else if r.Method == http.MethodPatch && splitPath[len(splitPath)-1] == "" {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					writeError(w, "cannot PATCH collections", http.StatusBadRequest)
+					return
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+					w.Header().Set("Content-Type", "application/json")
+					slog.Error("unhandled error in handleDB")
+					http.Error(w, `"Malformed request"`, http.StatusForbidden)
+					return
+				}
+			} else if len(splitPath) == 3 && r.Method == http.MethodGet {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, fmt.Sprintf(`"unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
+				writeError(w, fmt.Sprintf("unable to retrieve document %s: not found", docname), http.StatusNotFound)
 				return
-			} else if len(splitPath) > 3 && splitPath[3] != "" && splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to create a collection on nonexistent document
+			} else if len(splitPath) == 3 && r.Method == http.MethodPatch {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, fmt.Sprintf(`"unable to create collection: unable to retrieve document %s: not found"`, docname), http.StatusNotFound)
+				writeError(w, "not found", http.StatusNotFound)
 				return
-			} else if len(splitPath) == 3 {
+			} else {
 				// Handle creating a new document.
 				// Read the request body.
 				slog.Info("Need to handle creating a new document")
@@ -74,14 +132,14 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 				if body == nil {
 					w.Header().Set("Access-Control-Allow-Origin", "*")
 					w.Header().Set("Content-Type", "application/json")
-					http.Error(w, `"content type must be application/json"`, http.StatusBadRequest)
+					writeError(w, "content type must be application/json", http.StatusBadRequest)
 					return
 				}
 
 				if len(body) == 0 {
 					w.Header().Set("Access-Control-Allow-Origin", "*")
 					w.Header().Set("Content-Type", "application/json")
-					http.Error(w, `"body is invalid JSON: unexpected end of JSON input"`, http.StatusBadRequest)
+					writeError(w, "body is invalid JSON: unexpected end of JSON input", http.StatusBadRequest)
 					return
 				}
 				// strip single quotes from body
@@ -89,14 +147,14 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 				fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 				fullPath = strings.TrimPrefix(fullPath, "/v1/")
 				returnPath := fullPath[strings.Index(fullPath, "/"):]
-				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath, dbhandler.username)
+				doc = dbhandler.docFactory.CreateDocument(strippedBody, returnPath, fullPath, dbhandler.username, dbhandler.containerslfactory)
 				slog.Info("Creating a nonexistent document", "docname", docname, "doc body", strippedBody)
 			}
 		} else if r.Method == http.MethodPut && splitPath[len(splitPath)-1] == docname {
 			slog.Info("Overwriting document on put in handleDB")
-			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), dbhandler.username)
+			doc = dbhandler.docFactory.CreateDocument(bytes.Trim(dbhandler.body, "'"), doc.GetReturnPath(), doc.GetFullPath(), dbhandler.username, dbhandler.containerslfactory)
 		}
-		dochandler := NewDocumentHandler(dbhandler.db, doc, collection.NewFactory(), dbhandler.body, dbhandler.eventmanager, dbhandler.username, dbhandler.schemaPath)
+		dochandler := NewDocumentHandler(dbhandler.docslfactory, dbhandler.containerslfactory, dbhandler.db, doc, dbhandler.colFactory, dbhandler.docFactory, dbhandler.body, dbhandler.eventmanager, dbhandler.username, dbhandler.schemaPath)
 		r.URL.Path = strings.TrimPrefix(r.URL.Path, "/"+dbname)
 		slog.Info("Sending to handle document", "docname", docname, "doc is not nil", doc != nil)
 		dochandler.handleDoc(w, r)
@@ -110,7 +168,7 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Type", "application/json")
 		slog.Info("Headers have been set in database put")
 		if dbhandler.owldb.GetDatabase(dbname) != nil {
-			http.Error(w, fmt.Sprintf(`"unable to create database %s: exists"`, dbname), http.StatusBadRequest)
+			writeError(w, fmt.Sprintf("unable to create database %s: exists", dbname), http.StatusBadRequest)
 			return
 		} else {
 			// Add the created database to OwlDB.
@@ -137,30 +195,77 @@ func (dbhandler *DatabaseHandler) handleDB(w http.ResponseWriter, r *http.Reques
 		var db containers.DocumentContainer
 		db = dbhandler.owldb.GetDatabase(dbname)
 		if db == nil {
-			http.Error(w, `"not found"`, http.StatusNotFound)
+			writeError(w, "not found", http.StatusNotFound)
 			return
 		} else {
-			jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) // Get all documents from the database.
+			// Check for intervals for range query
+			queryParams := r.URL.Query()
+			interval := queryParams.Get("interval")
+			var low, high string
+
+			if interval != "" {
+				trimmedInterval := strings.Trim(interval, "[]")
+				bounds := strings.Split(trimmedInterval, ",")
+				if len(bounds) > 0 {
+					low = bounds[0]
+				}
+				if len(bounds) > 1 {
+					high = bounds[1]
+				}
+			}
+
+			allDocs := db.GetAllDocuments(w)
+			filteredDocs := make([]containers.DocContent, 0)
+
+			for _, doc := range allDocs {
+				docName := doc.GetContentPath()[strings.LastIndex(doc.GetContentPath(), "/")+1:]
+				if (low == "" || docName >= low) && (high == "" || docName <= high) {
+					filteredDocs = append(filteredDocs, doc)
+				}
+			}
+
+			jsonMessage, err = json.Marshal(filteredDocs) //Get all documents from the database.
 			if err != nil {
-				slog.Error("Errored while marshalling the results of get all documents", "error", err.Error())
+				w.Header().Set("Content-Type", "application/json")
+				slog.Error("Errored while marshalling all document's on a database GET request", "error", err.Error())
 				http.Error(w, `"internal server error"`, http.StatusInternalServerError)
 				return
 			}
+
+			// Check for subscription request
+			mode := queryParams.Get("mode")
+			if mode == "subscribe" {
+				providedtoken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+				dbhandler.eventmanager.ServeHTTP(w, r, dbhandler.db.GetFullPath(), providedtoken, dbhandler.db)
+			} else {
+				w.Header().Set("Content-Type", "application/json")
+			}
+
 			status = http.StatusOK
+
+			//
+
+			// jsonMessage, err = json.Marshal(db.GetAllDocuments(w)) // Get all documents from the database.
+			// if err != nil {
+			// 	slog.Error("Errored while marshalling the results of get all documents", "error", err.Error())
+			// 	http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+			// 	return
+			// }
+			// status = http.StatusOK
 		}
 	case http.MethodDelete:
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Content-Type", "application/json")
-		slog.Info("Headers have been set in database delete")
+		//w.Header().Set("Access-Control-Allow-Origin", "*")
+		//w.Header().Set("Content-Type", "application/json")
+		slog.Info("No headers have been set in database delete")
 		if dbhandler.owldb.GetDatabase(dbname) == nil {
-			http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+			writeError(w, "not found", http.StatusNotFound)
 			return
 		} else {
 			dbhandler.owldb.DeleteDatabase(dbname)
-			status = http.StatusOK
+			status = http.StatusNoContent
 		}
 	default:
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		writeError(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 

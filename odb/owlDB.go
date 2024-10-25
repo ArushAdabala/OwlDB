@@ -7,12 +7,12 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
 // The OwlDB structure contains a skip list of databases.
 type OwlDB struct {
-	dbs *skiplist.SkipList[string, containers.DocumentContainer]
+	dbs skiplistInterface.DBIndex[string, containers.DocumentContainer]
 	mux *http.ServeMux
 }
 
@@ -48,9 +48,9 @@ func NewFactory() *odbFactory {
 }
 
 // Creates and returns a new OwlDB instance.
-func (f odbFactory) CreateOwlDB() odbInterface.OwlDB {
+func (f odbFactory) CreateOwlDB(dbslint skiplistInterface.SkipListFactory[string, containers.DocumentContainer]) odbInterface.OwlDB {
 	newodb := OwlDB{
-		dbs: skiplist.NewSkipList[string, containers.DocumentContainer](16, 0.5),
+		dbs: dbslint.CreateSkipList(16, 0.5),
 		mux: http.NewServeMux(),
 	}
 
