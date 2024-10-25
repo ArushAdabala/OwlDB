@@ -10,7 +10,7 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/jsondata"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/validator"
 )
 
@@ -25,7 +25,7 @@ type patch struct {
 type Document struct {
 	content    []byte
 	metadata   Metadata
-	colls      *skiplist.SkipList[string, containers.DocumentContainer]
+	colls      skiplistInterface.DBIndex[string, containers.DocumentContainer]
 	returnPath string // This is the path that is returned when making a GET request where documents are returned.
 	fullPath   string
 }
@@ -193,7 +193,7 @@ func NewFactory() *docFactory {
 }
 
 // Creates and returns a new document instance.
-func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string, username string) containers.Document {
+func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string, username string, docslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer]) containers.Document {
 	newDoc := Document{
 		content: content,
 		metadata: Metadata{
@@ -202,7 +202,7 @@ func (f docFactory) CreateDocument(content []byte, returnPath, fullPath string, 
 			LastModifiedBy: username,
 			LastModifiedAt: int(time.Now().UnixMilli()),
 		},
-		colls:      skiplist.NewSkipList[string, containers.DocumentContainer](16, 0.5),
+		colls:      docslfactory.CreateSkipList(16, 0.5),
 		returnPath: returnPath,
 		fullPath:   fullPath,
 	}

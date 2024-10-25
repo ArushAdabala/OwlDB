@@ -9,10 +9,13 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/collection"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/database"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/document"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/handler"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odb"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertoken"
 )
 
@@ -20,7 +23,13 @@ func main() {
 	odbfactory := odb.NewFactory()
 	dbfactory := database.NewFactory()
 	docfactory := document.NewFactory()
+	colfactory := collection.NewFactory()
 	tokenfactory := usertoken.NewFactory()
+	tslfactory := skiplist.NewFactory[string, string]()
+	docslfactory := skiplist.NewFactory[string, containers.Document]()
+	containerslfactory := skiplist.NewFactory[string, containers.DocumentContainer]()
+	eventslfactory := skiplist.NewFactory[string, []*handler.Subscriber]()
+	tokenslfactory := skiplist.NewFactory[string, string]()
 	emf := handler.NewEventManagerFactory()
 
 	var portNum = flag.String("p", "3318", "Port number flag")
@@ -33,15 +42,15 @@ func main() {
 		os.Exit(1)
 	}
 
-	utm := tokenfactory.CreateUserTokenMap()
+	utm := tokenfactory.CreateUserTokenMap(tokenslfactory)
 	if *tokenFile != "" {
 		// add each token from file to utm
 		utm.AddFileToken(*tokenFile)
 	}
 
-	em := emf.CreateEventManager()
+	em := emf.CreateEventManager(eventslfactory)
 
-	handler := handler.New(odbfactory, dbfactory, docfactory, utm, em, *schemaFile)
+	handler := handler.New(tslfactory, docslfactory, containerslfactory, odbfactory, colfactory, dbfactory, docfactory, utm, *em, *schemaFile)
 
 	server := http.Server{
 		Addr:    ":" + *portNum,

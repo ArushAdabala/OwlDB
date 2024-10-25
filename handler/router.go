@@ -5,6 +5,7 @@ package handler
 
 import (
 	"context"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -12,35 +13,43 @@ import (
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/odbInterface"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/sseinterface"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertokeninterface"
 )
 
 // Holds the OwlDB instance factories to create database and document.
 type Router struct {
-	odb          odbInterface.OwlDB
-	dbfactory    containers.DatabaseFactory
-	docfactory   containers.DocumentFactory
-	usertokenmap usertokeninterface.TokenInterface
-	eventmanager sseinterface.EventManager
-	schemapath   string
+	odb                odbInterface.OwlDB
+	dbfactory          containers.DatabaseFactory
+	docfactory         containers.DocumentFactory
+	colfactory         containers.CollectionFactory
+	usertokenmap       usertokeninterface.TokenInterface
+	eventmanager       EventManager
+	tslfactory         skiplistInterface.SkipListFactory[string, string]
+	docslfactory       skiplistInterface.SkipListFactory[string, containers.Document]
+	containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer]
+	schemapath         string
 }
 
 // A ContextFullPath is a named type for accessing the full request URL path for PUT response bodies.
 type ContextFullPath string
 
 // Initializes a new Router with input factories and returns a HTTP handler.
-func New(odbfactory odbInterface.OwlDBFactory, dbfactory containers.DatabaseFactory, docfactory containers.DocumentFactory, utm usertokeninterface.TokenInterface, em sseinterface.EventManager, schemapath string) http.Handler {
-	odb := odbfactory.CreateOwlDB()
+func New(tslfactory skiplistInterface.SkipListFactory[string, string], docslfactory skiplistInterface.SkipListFactory[string, containers.Document], containerslfactory skiplistInterface.SkipListFactory[string, containers.DocumentContainer], odbfactory odbInterface.OwlDBFactory, colfactory containers.CollectionFactory, dbfactory containers.DatabaseFactory, docfactory containers.DocumentFactory, utm usertokeninterface.TokenInterface, em EventManager, schemapath string) http.Handler {
+	odb := odbfactory.CreateOwlDB(containerslfactory)
 
 	// Initialize Router with the OwlDB instance and factories.
 	router := Router{
-		odb:          odb,
-		dbfactory:    dbfactory,
-		docfactory:   docfactory,
-		usertokenmap: utm,
-		eventmanager: em,
-		schemapath:   schemapath,
+		odb:                odb,
+		dbfactory:          dbfactory,
+		docfactory:         docfactory,
+		colfactory:         colfactory,
+		usertokenmap:       utm,
+		eventmanager:       em,
+		tslfactory:         tslfactory,
+		docslfactory:       docslfactory,
+		containerslfactory: containerslfactory,
+		schemapath:         schemapath,
 	}
 
 	auth := &Auth{
@@ -69,7 +78,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
 		slog.Info("Provided path contains double slashes")
-		http.Error(w, "bad path: // not allowed", http.StatusBadRequest)
+		writeError(w, "bad path: // not allowed", http.StatusBadRequest)
 		return
 	}
 
@@ -82,7 +91,7 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	} else if !router.usertokenmap.ContainsToken(providedtoken) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
-		http.Error(w, `"unauthorized"`, http.StatusUnauthorized)
+		writeError(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -109,31 +118,87 @@ func (router *Router) route(w http.ResponseWriter, r *http.Request) { // path at
 	slog.Info("This database's existence: ", "dbname", dbname, "db exists", db != nil)
 	if db == nil {
 		slog.Info("Handling a nil database", "split path length", strconv.Itoa(len(splitPath)))
-		if len(splitPath) >= 3 {
-			if r.Method == http.MethodGet { // get request on nonexistent database
+		if r.Method == http.MethodDelete {
+			if len(splitPath)%2 == 1 {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `"not found"`, http.StatusNotFound)
+				writeError(w, "not found", http.StatusNotFound)
+				return
+			} else {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "bad resource path", http.StatusNotFound)
+				return
+			}
+		} else if len(splitPath) >= 3 {
+			if r.Method == http.MethodGet && ((len(splitPath)%2 == 1 && splitPath[len(splitPath)-1] != "") || (len(splitPath)%2 == 0 && splitPath[len(splitPath)-1] == "")) { // get request on nonexistent database
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "bad resource path", http.StatusBadRequest)
+				return
+			} else if r.Method == http.MethodPatch && splitPath[len(splitPath)-1] == "" {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "cannot PATCH collections", http.StatusBadRequest)
+				return
+			} else if r.Method == http.MethodGet || r.Method == http.MethodPatch {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "not found", http.StatusNotFound)
 				return
 			} else if splitPath[len(splitPath)-1] == "" && r.Method == http.MethodPut { // trying to do something with collection in a non-existent database
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `"unable to create collection: not found"`, http.StatusNotFound)
+				writeError(w, "unable to create collection: bad resource path", http.StatusBadRequest)
 				return
 			} else if splitPath[len(splitPath)-1] != "" && r.Method == http.MethodPut {
 				w.Header().Set("Access-Control-Allow-Origin", "*")
 				w.Header().Set("Content-Type", "application/json")
-				http.Error(w, `"containing collection/document does not exist"`, http.StatusNotFound)
+				writeError(w, "containing collection/document does not exist", http.StatusNotFound)
+				return
+			} else if r.Method == http.MethodPost && len(splitPath)%2 == 0 && splitPath[len(splitPath)-1] == "" {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "unable to create document: bad resource path", http.StatusBadRequest)
+				return
+			} else if r.Method == http.MethodPost && len(splitPath)%2 == 1 {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				writeError(w, "unable to create document: not found", http.StatusNotFound)
+				return
+			} else {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+				w.Header().Set("Content-Type", "application/json")
+				slog.Error("unhandled error in router")
+				http.Error(w, `"Malformed request"`, http.StatusForbidden)
 				return
 			}
 		} else if len(splitPath) == 2 {
 			fullPath := r.Context().Value(ContextFullPath("fullPath")).(string)
 			fullPath = strings.TrimPrefix(fullPath, "/v1/")
-			db = router.dbfactory.CreateDatabase(fullPath + "/")
+			db = router.dbfactory.CreateDatabase(fullPath+"/", router.docslfactory)
 			slog.Info("Creating a nonexistent database", "db is not nil", db != nil)
+		} else {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			w.Header().Set("Content-Type", "application/json")
+			slog.Error("unhandled error in router")
+			http.Error(w, `"Malformed request"`, http.StatusForbidden)
+			return
 		}
 	}
-	dbHandler := NewDatabaseHandler(router.odb, db, body, router.docfactory, router.eventmanager, router.usertokenmap.GetUsername(providedtoken), router.schemapath)
+	dbHandler := NewDatabaseHandler(router.docslfactory, router.containerslfactory, router.odb, db, body, router.colfactory, router.docfactory, router.eventmanager, router.usertokenmap.GetUsername(providedtoken), router.schemapath)
 	slog.Info("Sending to handle database", "dbname", dbname, "db is not nil", db != nil)
 	dbHandler.handleDB(w, r) // if sending off, it is either a pre-existing db or handledb is stopping point
+}
+
+// writeError writes the appropriate error status, and
+func writeError(w http.ResponseWriter, msg string, status int) {
+	marshalled, err := json.Marshal(msg)
+	if err != nil {
+		slog.Error("Errored while marshalling error message")
+		http.Error(w, `"internal server error"`, http.StatusInternalServerError)
+	}
+
+	w.WriteHeader(status)
+	w.Write(marshalled)
 }

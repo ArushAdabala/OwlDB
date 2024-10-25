@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
 // Defines methods for requests regarding databases.
@@ -18,5 +19,5 @@ type OwlDB interface {
 
 // Defines method for creating a new OwlDB.
 type OwlDBFactory interface {
-	CreateOwlDB() OwlDB
+	CreateOwlDB(dbslint skiplistInterface.SkipListFactory[string, containers.DocumentContainer]) OwlDB
 }

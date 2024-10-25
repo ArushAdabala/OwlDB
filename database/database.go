@@ -8,12 +8,12 @@ import (
 	"net/http"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/containers"
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
 // A Database is a structure that uses skiplist instead of map.
 type Database struct {
-	docs     *skiplist.SkipList[string, containers.Document]
+	docs     skiplistInterface.DBIndex[string, containers.Document]
 	fullPath string
 }
 
@@ -76,7 +76,7 @@ func (db *Database) GetAllDocObjs(w http.ResponseWriter) []containers.Document {
 
 	doclist := make([]containers.Document, 0)
 	for _, pair := range results {
-		document := pair.Value
+		document := pair.GetValue()
 		doclist = append(doclist, document)
 	}
 	return doclist
@@ -94,7 +94,7 @@ func (db *Database) GetAllDocuments(w http.ResponseWriter) []containers.DocConte
 
 	doclist := make([]containers.DocContent, 0)
 	for _, pair := range results {
-		doc := pair.Value
+		doc := pair.GetValue()
 		if doc == nil {
 			return nil
 		}
@@ -121,9 +121,9 @@ func NewFactory() *dbFactory {
 }
 
 // CreateDatabase creates and returns a new database instance.
-func (f dbFactory) CreateDatabase(fullPath string) containers.DocumentContainer {
+func (f dbFactory) CreateDatabase(fullPath string, docslfactory skiplistInterface.SkipListFactory[string, containers.Document]) containers.DocumentContainer {
 	newdb := Database{
-		docs:     skiplist.NewSkipList[string, containers.Document](16, 0.5),
+		docs:     docslfactory.CreateSkipList(16, 0.5),
 		fullPath: fullPath,
 	}
 

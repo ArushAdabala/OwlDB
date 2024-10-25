@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertoken"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
+
 )
 
 func TestHandleAuth(t *testing.T) {
@@ -54,7 +56,11 @@ func TestHandleAuth(t *testing.T) {
 			}
 		}
 	}
-	utm := usertoken.NewFactory().CreateUserTokenMap()
+
+
+	// Create a factory for the skip list
+	factory := skiplist.NewFactory[string, string]() // Create a new SkipListFactory instance
+	utm := usertoken.NewFactory().CreateUserTokenMap(factory) // Pass the factory to the function
 	auth := &Auth{
 		usertokenmap: utm,
 	}
@@ -92,6 +98,16 @@ func TestHandleAuth(t *testing.T) {
 				hasHeader("Content-Type", "application/json"),
 				hasTokenBody(),
 				hasStatus(http.StatusOK),
+			),
+		},
+		{
+			name:   "delete",
+			method: http.MethodDelete,
+			uri:    "/auth",
+			body:   nil, // No body for DELETE requests
+			checks: check(
+				hasHeader("Access-Control-Allow-Origin", "*"),
+				hasStatus(http.StatusUnauthorized), // Expecting Unauthorized initially
 			),
 		},
 	}

@@ -4,6 +4,8 @@ package containers
 
 import (
 	"net/http"
+
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 )
 
 // Defines methods for requests regarding documents.
@@ -20,10 +22,10 @@ type DocumentContainer interface {
 
 // Defines methods for creating a new database.
 type DatabaseFactory interface {
-	CreateDatabase(fullPath string) DocumentContainer
+	CreateDatabase(fullPath string, docslfactory skiplistInterface.SkipListFactory[string, Document]) DocumentContainer
 }
 
 // Defines methods for creating a new collection.
 type CollectionFactory interface {
-	CreateCollection(fullPath string) DocumentContainer
+	CreateCollection(fullPath string, docslfactory skiplistInterface.SkipListFactory[string, Document]) DocumentContainer
 }

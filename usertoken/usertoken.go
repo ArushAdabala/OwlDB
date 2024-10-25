@@ -9,13 +9,13 @@ import (
 	"os"
 	"time"
 
-	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplist"
+	"github.com/RICE-COMP318-FALL24/owldb-p1group50/skiplistInterface"
 	"github.com/RICE-COMP318-FALL24/owldb-p1group50/usertokeninterface"
 )
 
 // UserTokenMap is a struct containing the mapping of usernames to tokens.
 type UserTokenMap struct {
-	userTokens *skiplist.SkipList[string, string]
+	userTokens skiplistInterface.DBIndex[string, string]
 }
 
 // AddToken adds the key, value pair of username, token to the contained
@@ -79,7 +79,7 @@ func (ut *UserTokenMap) ContainsToken(token string) bool {
 	}
 
 	for _, pair := range results {
-		atoken := pair.Value
+		atoken := pair.GetValue()
 		if atoken == token {
 			return true
 		}
@@ -95,8 +95,8 @@ func (ut *UserTokenMap) GetUsername(token string) string {
 	}
 
 	for _, pair := range results {
-		if pair.Value == token {
-			return pair.Key
+		if pair.GetValue() == token {
+			return pair.GetKey()
 		}
 	}
 	return ""
@@ -112,9 +112,9 @@ func (ut *UserTokenMap) RemoveToken(token string) {
 	}
 
 	for _, pair := range results {
-		atoken := pair.Value
+		atoken := pair.GetValue()
 		if atoken == token {
-			ut.userTokens.Remove(pair.Key)
+			ut.userTokens.Remove(pair.GetKey())
 		}
 	}
 }
@@ -130,9 +130,9 @@ func NewFactory() *userTokenMapFactory {
 }
 
 // CreateUserTokenMap creates a new user token map.
-func (utmf userTokenMapFactory) CreateUserTokenMap() usertokeninterface.TokenInterface {
+func (utmf userTokenMapFactory) CreateUserTokenMap(eventslfactory skiplistInterface.SkipListFactory[string, string]) usertokeninterface.TokenInterface {
 	newUTMF := &UserTokenMap{
-		userTokens: skiplist.NewSkipList[string, string](16, 0.5),
+		userTokens: eventslfactory.CreateSkipList(16, 0.5),
 	}
 	return newUTMF
 }
