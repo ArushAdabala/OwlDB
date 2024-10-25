@@ -233,4 +233,5 @@ func (em *EventManager) sendInitial(subscriberpath, msgpath string, contents con
 	} else {
 		slog.Info("No data has been sent because there are currently no subscribers")
 	}
+
 }
