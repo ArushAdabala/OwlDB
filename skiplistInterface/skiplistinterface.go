@@ -12,10 +12,6 @@ type Pair[K cmp.Ordered, V any] interface {
 	GetValue() V
 }
 
-type PairFactory[K cmp.Ordered, V any] interface {
-	CreatePair(key K, value V) Pair[K, V]
-}
-
 type DBIndex[K cmp.Ordered, V any] interface {
 	Upsert(key K, check UpdateCheck[K, V]) (updated bool, err error)
 	Remove(key K) (removedValue V, removed bool)
